@@ -1,0 +1,567 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Agent Watchboard · 首页看板</title>
+  <style>
+    :root {
+      --bg: oklch(97.8% 0.006 250);
+      --surface: oklch(100% 0 0);
+      --surface-2: oklch(96.5% 0.007 250);
+      --surface-3: oklch(94.5% 0.01 250);
+      --fg: oklch(20% 0.018 245);
+      --muted: oklch(50% 0.016 245);
+      --quiet: oklch(64% 0.012 245);
+      --border: oklch(89% 0.008 245);
+      --border-strong: oklch(81% 0.012 245);
+      --accent: oklch(57% 0.15 218);
+      --waiting: oklch(67% 0.16 55);
+      --failed: oklch(58% 0.19 24);
+      --stalled: oklch(75% 0.14 88);
+      --running: oklch(62% 0.15 220);
+      --completed: oklch(57% 0.1 155);
+      --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
+      --mono: "JetBrains Mono", "IBM Plex Mono", ui-monospace, Menlo, monospace;
+      --ease: cubic-bezier(0.23, 1, 0.32, 1);
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--fg); font: 12px/1.38 var(--font); letter-spacing: 0; }
+    button, input, select { font: inherit; }
+    .app { min-height: 100vh; display: grid; grid-template-rows: 44px 1fr; }
+    .topbar { display: flex; align-items: center; gap: 14px; padding: 0 14px; border-bottom: 1px solid var(--border); background: color-mix(in oklch, var(--surface), var(--surface-2) 38%); }
+    .brand { display: flex; align-items: center; gap: 9px; min-width: 214px; }
+    .mark { width: 24px; height: 24px; border: 1px solid var(--fg); display: grid; place-items: center; font: 700 10px var(--mono); background: var(--surface); }
+    .brand strong { font-size: 13px; }
+    .search { flex: 1; max-width: 640px; display: flex; align-items: center; gap: 8px; border: 1px solid var(--border); background: var(--surface); height: 30px; padding: 0 10px; }
+    .search input { border: 0; outline: 0; width: 100%; background: transparent; color: var(--fg); }
+    .top-actions { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+    .btn { border: 1px solid var(--border-strong); background: var(--surface); color: var(--fg); min-height: 28px; padding: 0 9px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+    .btn.primary { border-color: var(--accent); background: var(--accent); color: white; }
+    .layout { display: grid; grid-template-columns: 230px minmax(0, 1fr) 360px; min-height: 0; }
+    aside, .main, .detail { min-width: 0; }
+    aside { border-right: 1px solid var(--border); padding: 12px; background: var(--surface); display: grid; align-content: start; gap: 14px; }
+    .section-title { color: var(--quiet); font: 650 10px/1.2 var(--mono); text-transform: uppercase; margin-bottom: 6px; }
+    .nav-row, .filter-row { width: 100%; border: 1px solid transparent; background: transparent; color: var(--fg); min-height: 30px; display: flex; align-items: center; justify-content: space-between; padding: 0 8px; cursor: pointer; text-align: left; }
+    .nav-row:hover, .filter-row:hover, .nav-row.active, .filter-row.active { border-color: var(--border); background: var(--surface-2); }
+    .count { color: var(--muted); font-family: var(--mono); }
+    .workspace-select { width: 100%; height: 30px; border: 1px solid var(--border); background: var(--surface); color: var(--fg); padding: 0 8px; }
+    .signal { border: 1px solid var(--border); background: var(--surface-2); padding: 10px; display: grid; gap: 7px; }
+    .signal strong { font-size: 12px; }
+    .signal p { margin: 0; color: var(--muted); }
+    .main { padding: 12px; overflow: auto; }
+    .summary { display: grid; grid-template-columns: repeat(5, minmax(110px, 1fr)); border: 1px solid var(--border); background: var(--surface); margin-bottom: 12px; }
+    .metric { padding: 10px 12px; border-right: 1px solid var(--border); min-height: 62px; }
+    .metric:last-child { border-right: 0; }
+    .metric span { display: block; color: var(--quiet); font-size: 11px; }
+    .metric strong { display: block; margin-top: 5px; font: 720 22px/1 var(--mono); }
+    .notice { display: none; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid color-mix(in oklch, var(--waiting), var(--border) 45%); background: color-mix(in oklch, var(--waiting), white 88%); padding: 8px 10px; margin-bottom: 12px; }
+    .notice.show { display: flex; }
+    .group { border: 1px solid var(--border); background: var(--surface); margin-bottom: 10px; }
+    .group-head { height: 34px; display: flex; align-items: center; justify-content: space-between; padding: 0 10px; border-bottom: 1px solid var(--border); background: var(--surface-2); }
+    .group-title { display: flex; align-items: center; gap: 8px; font-weight: 700; }
+    .state-dot { width: 8px; height: 8px; border-radius: 999px; background: var(--quiet); }
+    .waiting { --state: var(--waiting); }
+    .failed { --state: var(--failed); }
+    .stalled { --state: var(--stalled); }
+    .running { --state: var(--running); }
+    .completed { --state: var(--completed); }
+    .group .state-dot, .row .state-bar { background: var(--state); }
+    .table-head, .row { display: grid; grid-template-columns: 8px 74px minmax(220px, 1.35fr) minmax(124px, .7fr) 112px minmax(160px, 1fr) 68px 220px; align-items: center; }
+    .table-head { min-height: 28px; color: var(--quiet); font: 650 10px var(--mono); text-transform: uppercase; border-bottom: 1px solid var(--border); }
+    .table-head span { padding: 0 8px; }
+    .row { min-height: 54px; border-bottom: 1px solid var(--border); cursor: pointer; transition: background 160ms var(--ease), transform 200ms var(--ease); }
+    .row:last-child { border-bottom: 0; }
+    .row:hover, .row.selected { background: color-mix(in oklch, var(--state), white 92%); }
+    .row.promoted { animation: promote 1.4s var(--ease) 1; }
+    @keyframes promote { 0% { transform: translateY(10px); background: color-mix(in oklch, var(--waiting), white 82%); } 100% { transform: translateY(0); } }
+    .state-bar { width: 3px; height: 100%; justify-self: start; }
+    .cell { padding: 0 8px; min-width: 0; }
+    .tool { display: inline-flex; height: 22px; align-items: center; border: 1px solid var(--border); padding: 0 7px; font: 650 11px var(--mono); background: var(--surface); }
+    .title { font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sub { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+    .phase { font-family: var(--mono); color: var(--fg); }
+    .pill { display: inline-flex; align-items: center; height: 22px; padding: 0 7px; border: 1px solid color-mix(in oklch, var(--state), var(--border) 60%); background: color-mix(in oklch, var(--state), white 88%); color: color-mix(in oklch, var(--state), black 25%); font: 650 11px var(--mono); }
+    .confidence { font: 650 12px var(--mono); }
+    .actions { display: flex; gap: 5px; }
+    .mini { border: 1px solid var(--border); background: var(--surface); height: 24px; padding: 0 7px; cursor: pointer; }
+    .mini:hover { border-color: var(--accent); }
+    .detail { border-left: 1px solid var(--border); background: var(--surface); padding: 12px; overflow: auto; }
+    .detail-panel { display: grid; gap: 12px; position: sticky; top: 12px; }
+    .detail-head { border: 1px solid var(--border); padding: 12px; display: grid; gap: 9px; }
+    .detail-head h2 { margin: 0; font-size: 16px; line-height: 1.2; }
+    .kv { display: grid; grid-template-columns: 94px 1fr; gap: 6px 10px; }
+    .kv span:nth-child(odd) { color: var(--quiet); }
+    .kv span:nth-child(even), .mono { font-family: var(--mono); }
+    .action-stack { display: grid; gap: 8px; }
+    .action-stack .btn { justify-content: center; height: 34px; }
+    .timeline { border: 1px solid var(--border); }
+    .event { display: grid; grid-template-columns: 64px 1fr; gap: 8px; padding: 9px 10px; border-bottom: 1px solid var(--border); }
+    .event:last-child { border-bottom: 0; }
+    .event time { color: var(--quiet); font-family: var(--mono); }
+    .toast { position: fixed; right: 14px; bottom: 14px; border: 1px solid var(--border-strong); background: var(--fg); color: white; padding: 9px 11px; opacity: 0; transform: translateY(8px); transition: 160ms var(--ease); pointer-events: none; }
+    .toast.show { opacity: 1; transform: translateY(0); }
+    @media (max-width: 1180px) {
+      .layout { grid-template-columns: 210px 1fr; }
+      .detail { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--border); }
+      .detail-panel { position: static; grid-template-columns: 1fr 1fr; }
+    }
+    @media (max-width: 760px) {
+      .topbar { flex-wrap: wrap; height: auto; min-height: 44px; padding: 8px; }
+      .brand, .search { min-width: 100%; }
+      .layout { grid-template-columns: 1fr; }
+      aside { border-right: 0; border-bottom: 1px solid var(--border); }
+      .summary { grid-template-columns: repeat(2, 1fr); }
+      .table-head { display: none; }
+      .row { grid-template-columns: 5px 1fr; min-height: auto; padding: 8px 0; }
+      .row .cell { padding: 3px 10px; grid-column: 2; }
+      .row .state-bar { grid-row: 1 / 9; }
+      .actions { flex-wrap: wrap; }
+      .detail-panel { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand"><div class="mark">AW</div><strong>Agent Watchboard</strong><span class="muted">local</span></div>
+      <label class="search">搜索 <input id="search" placeholder="会话、工作区、cwd、blocker" /></label>
+      <div class="top-actions">
+        <button class="btn" id="simulate">刷新数据</button>
+        <a class="btn" href="template.html">结构入口</a>
+        <a class="btn primary" href="session-detail.html#claude-prd-8821">打开详情</a>
+      </div>
+    </header>
+    <div class="layout">
+      <aside>
+        <section>
+          <div class="section-title">介入队列</div>
+          <button class="nav-row active" data-status="all"><span>全部优先级</span><span class="count" id="count-all">—</span></button>
+          <button class="nav-row" data-status="waiting"><span>等待你</span><span class="count" id="count-waiting">—</span></button>
+          <button class="nav-row" data-status="failed"><span>已失败</span><span class="count" id="count-failed">—</span></button>
+          <button class="nav-row" data-status="stalled"><span>疑似卡死</span><span class="count" id="count-stalled">—</span></button>
+          <button class="nav-row" data-status="running"><span>运行中</span><span class="count" id="count-running">—</span></button>
+          <button class="nav-row" data-status="completed"><span>最近完成</span><span class="count" id="count-completed">—</span></button>
+        </section>
+        <section>
+          <div class="section-title">工作区筛选</div>
+          <select class="workspace-select" id="workspace"></select>
+        </section>
+        <section>
+          <div class="section-title">工具</div>
+          <button class="filter-row active" data-tool="all"><span>Codex + Claude</span><span class="count">统一</span></button>
+          <button class="filter-row" data-tool="Codex"><span>Codex</span><span class="count">CLI</span></button>
+          <button class="filter-row" data-tool="Claude"><span>Claude Code</span><span class="count">Hooks</span></button>
+        </section>
+        <section class="signal">
+          <strong>通知路径提示</strong>
+          <p>点击通知后进入 <span class="mono">/sessions/:id</span>，并把对应行提升到顶部高亮 1.4s。</p>
+        </section>
+      </aside>
+      <main class="main">
+        <section class="summary" aria-label="摘要指标">
+          <div class="metric"><span>需要介入</span><strong id="m-intervention">—</strong></div>
+          <div class="metric"><span>等待你</span><strong id="m-waiting">—</strong></div>
+          <div class="metric"><span>失败 / 卡死</span><strong id="m-risk">—</strong></div>
+          <div class="metric"><span>运行中</span><strong id="m-running">—</strong></div>
+          <div class="metric"><span>工作区</span><strong id="m-workspaces">—</strong></div>
+        </section>
+        <div class="notice" id="notice">
+          <span id="notice-text">状态已提升</span>
+          <button class="mini" id="notice-open">打开对应详情</button>
+        </div>
+        <div id="groups"></div>
+      </main>
+      <aside class="detail" aria-label="快速详情">
+        <div class="detail-panel">
+          <section class="detail-head">
+            <span class="pill" id="d-status">—</span>
+            <h2 id="d-title">选择一条会话</h2>
+            <div class="kv">
+              <span>工具</span><span id="d-tool">—</span>
+              <span>工作区</span><span id="d-workspace">—</span>
+              <span>cwd</span><span id="d-cwd">—</span>
+              <span>阶段</span><span id="d-phase">—</span>
+              <span>阻塞</span><span id="d-blocker">—</span>
+              <span>置信度</span><span id="d-confidence">—</span>
+            </div>
+          </section>
+          <section class="action-stack">
+            <a class="btn primary" id="a-session" href="session-detail.html">回到会话</a>
+            <button class="btn" id="a-cwd">打开 cwd</button>
+            <button class="btn" id="a-command">复制最近命令</button>
+          </section>
+          <section class="timeline" id="quick-events"></section>
+        </div>
+      </aside>
+    </div>
+  </div>
+  <div class="toast" id="toast">已复制</div>
+  <script>
+    const API_BASE = "http://127.0.0.1:8787";
+    const REFRESH_INTERVAL_MS = 8000;
+    const stateOrder = ["waiting", "failed", "stalled", "running", "completed"];
+    const stateLabels = { waiting: "等待你", failed: "已失败", stalled: "疑似卡死", running: "运行中", completed: "最近完成" };
+    const FALLBACK = { sessions: [], detail: {} };
+    let data = FALLBACK;
+    let activeStatus = "all";
+    let activeTool = "all";
+    let activeWorkspace = "all";
+    let activeSearch = "";
+    let selectedId = "";
+    let promotedId = "";
+    let liveMode = false;
+    let selectedContext = null;
+    const detailCache = new Map();
+    let refreshTimer = null;
+
+    async function fetchApi(path, init) {
+      const response = await fetch(`${API_BASE}${path}`, init);
+      const payload = await response.json();
+      if (!payload.ok) throw new Error(payload.error?.message || `API request failed: ${path}`);
+      return payload.data;
+    }
+
+    function mapSessionState(value) {
+      if (value === "waiting_input" || value === "waiting_permission") return "waiting";
+      if (value === "failed" || value === "killed") return "failed";
+      if (value === "completed") return "completed";
+      return "running";
+    }
+
+    function mapConfidence(value) {
+      return value === "high" ? 0.94 : value === "medium" ? 0.78 : 0.52;
+    }
+
+    function formatDuration(startedAt, endedAt) {
+      const startMs = Date.parse(startedAt || "");
+      const endMs = Date.parse(endedAt || new Date().toISOString());
+      if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return "—";
+      const diff = Math.floor((endMs - startMs) / 1000);
+      const minutes = Math.floor(diff / 60);
+      const seconds = diff % 60;
+      const hours = Math.floor(minutes / 60);
+      if (hours > 0) return `${hours}h ${minutes % 60}m`;
+      return `${minutes}m ${String(seconds).padStart(2, "0")}s`;
+    }
+
+    function formatMemory(bytes) {
+      if (!Number.isFinite(bytes)) return "—";
+      const mb = bytes / (1024 * 1024);
+      return mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${Math.round(mb)} MB`;
+    }
+
+    function escapeHtml(value) {
+      return String(value).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+    }
+
+    function normalizeSession(session) {
+      const status = mapSessionState(session.sessionState);
+      return {
+        id: session.id,
+        tool: session.tool === "claude" ? "Claude" : "Codex",
+        status,
+        statusLabel: stateLabels[status],
+        priority: session.blockerPriority || 99,
+        title: session.title || session.currentTaskTitle || session.id,
+        workspace: session.workspaceLabel || basename(session.gitRoot || session.cwd),
+        cwd: session.cwd,
+        phase: session.currentPhaseTitle || session.activityState || "unknown",
+        blocker: session.blockerReason || "无",
+        lastOutput: session.lastOutputPreview || "—",
+        confidence: mapConfidence(session.confidence),
+        duration: formatDuration(session.startedAt, session.endedAt || session.updatedAt),
+        cpu: Number.isFinite(session.metrics?.cpuPercent) ? `${session.metrics.cpuPercent}%` : "—",
+        memory: formatMemory(session.metrics?.memoryBytes),
+        children: Number.isFinite(session.metrics?.childProcessCount) ? String(session.metrics.childProcessCount) : "—",
+        lastCommand: "",
+        route: `session-detail.html#${session.id}`
+      };
+    }
+
+    function basename(value) {
+      const parts = String(value || "").split("/").filter(Boolean);
+      return parts[parts.length - 1] || "unknown";
+    }
+
+    function priorityRank(session) {
+      return stateOrder.indexOf(session.status) * 100 + session.priority;
+    }
+
+    function pickDefaultSessionId() {
+      const first = [...(data.sessions || [])].sort((a, b) => priorityRank(a) - priorityRank(b))[0];
+      return first?.id || "";
+    }
+
+    async function loadFallbackData() {
+      try {
+        const res = await fetch("data.json", { cache: "no-store" });
+        return await res.json();
+      } catch {
+        return FALLBACK;
+      }
+    }
+
+    async function loadLiveData() {
+      const [sessionPage] = await Promise.all([
+        fetchApi("/api/sessions")
+      ]);
+      return {
+        sessions: sessionPage.items.map(normalizeSession),
+        detail: {}
+      };
+    }
+
+    async function loadData({ preserveSelection = true, silent = false } = {}) {
+      liveMode = false;
+      detailCache.clear();
+      selectedContext = null;
+      const previousSelectedId = preserveSelection ? selectedId : "";
+      try {
+        data = await loadLiveData();
+        liveMode = true;
+      } catch {
+        data = await loadFallbackData();
+      }
+      const hasPrevious = previousSelectedId && (data.sessions || []).some((session) => session.id === previousSelectedId);
+      selectedId = hasPrevious ? previousSelectedId : pickDefaultSessionId();
+      buildWorkspaceOptions();
+      await refreshSelectedContext();
+      render();
+      if (!silent) {
+        showToast(liveMode ? "已刷新 daemon 数据" : "已刷新 fallback 数据");
+      }
+    }
+
+    async function loadContextForSession(sessionId) {
+      if (!sessionId) return null;
+      if (detailCache.has(sessionId)) return detailCache.get(sessionId);
+
+      if (liveMode) {
+        const [detail, timeline, commands] = await Promise.all([
+          fetchApi(`/api/sessions/${sessionId}`),
+          fetchApi(`/api/sessions/${sessionId}/timeline`),
+          fetchApi(`/api/sessions/${sessionId}/commands`)
+        ]);
+        const context = {
+          timeline: timeline.items.map(item => ({
+            kind: item.kind,
+            time: formatClock(item.timestamp),
+            label: item.title,
+            detail: item.detail || (item.sessionState ? `state=${item.sessionState}` : "无附加说明")
+          })),
+          lastCommand: commands.items[0]?.text || "—",
+          blockerReason: detail.summary.blockerReason || "无"
+        };
+        detailCache.set(sessionId, context);
+        return context;
+      }
+
+      const session = sessionById(sessionId);
+      const context = {
+        timeline: sessionId === data.detail?.selectedSessionId
+          ? (data.detail.timeline || [])
+          : [
+              { kind: "phase", time: "now-12m", label: `进入 ${session?.phase || "unknown"}`, detail: `${session?.tool || "Agent"} 在 ${session?.workspace || "workspace"} 中继续执行` },
+              { kind: session?.status === "running" || session?.status === "completed" ? "action" : "blocker", time: "now-06m", label: session?.statusLabel || "状态变化", detail: session?.blocker || "无" },
+              { kind: "metric", time: "now", label: "资源采样", detail: `CPU ${session?.cpu || "—"}，内存 ${session?.memory || "—"}，子进程 ${session?.children || "—"}` }
+            ],
+        lastCommand: sessionId === data.detail?.selectedSessionId
+          ? data.detail.commands?.[0]?.text || session?.lastCommand || "—"
+          : session?.lastCommand || "—",
+        blockerReason: session?.blocker || "无"
+      };
+      detailCache.set(sessionId, context);
+      return context;
+    }
+
+    async function refreshSelectedContext() {
+      selectedContext = await loadContextForSession(selectedId);
+      const session = sessionById(selectedId);
+      if (session && selectedContext?.lastCommand) {
+        session.lastCommand = selectedContext.lastCommand;
+      }
+    }
+
+    function filteredSessions() {
+      return (data.sessions || [])
+        .filter(s => activeStatus === "all" || s.status === activeStatus)
+        .filter(s => activeTool === "all" || s.tool === activeTool)
+        .filter(s => activeWorkspace === "all" || s.workspace === activeWorkspace)
+        .filter(s => {
+          const q = activeSearch.trim().toLowerCase();
+          if (!q) return true;
+          return [s.title, s.workspace, s.cwd, s.blocker, s.lastOutput, s.phase, s.tool].join(" ").toLowerCase().includes(q);
+        })
+        .sort((a, b) => priorityRank(a) - priorityRank(b));
+    }
+
+    function buildWorkspaceOptions() {
+      const select = document.getElementById("workspace");
+      const names = ["all", ...new Set((data.sessions || []).map(s => s.workspace))];
+      select.innerHTML = names.map(name => `<option value="${name}">${name === "all" ? "全部工作区" : name}</option>`).join("");
+      select.value = activeWorkspace;
+    }
+
+    function renderMetrics() {
+      const all = data.sessions || [];
+      const counts = Object.fromEntries(stateOrder.map(status => [status, all.filter(s => s.status === status).length]));
+      document.getElementById("count-all").textContent = all.length;
+      stateOrder.forEach(status => document.getElementById(`count-${status}`).textContent = counts[status]);
+      document.getElementById("m-intervention").textContent = counts.waiting + counts.failed + counts.stalled;
+      document.getElementById("m-waiting").textContent = counts.waiting;
+      document.getElementById("m-risk").textContent = `${counts.failed}/${counts.stalled}`;
+      document.getElementById("m-running").textContent = counts.running;
+      document.getElementById("m-workspaces").textContent = new Set(all.map(s => s.workspace)).size;
+    }
+
+    function renderGroups() {
+      const list = filteredSessions();
+      const root = document.getElementById("groups");
+      root.innerHTML = stateOrder.map(status => {
+        const rows = list.filter(s => s.status === status);
+        if (!rows.length) return "";
+        return `<section class="group ${status}">
+          <header class="group-head">
+            <div class="group-title"><span class="state-dot"></span>${stateLabels[status]}</div>
+            <span class="count">${rows.length} sessions</span>
+          </header>
+          <div class="table-head">
+            <span></span><span>工具</span><span>Task / cwd</span><span>工作区</span><span>阶段</span><span>阻塞原因 / 最近输出</span><span>信心</span><span>快捷动作</span>
+          </div>
+          ${rows.map(rowHtml).join("")}
+        </section>`;
+      }).join("") || `<section class="group"><header class="group-head">没有匹配会话</header></section>`;
+
+      root.querySelectorAll(".row").forEach(row => row.addEventListener("click", async event => {
+        if (event.target.closest("button,a")) return;
+        selectedId = row.dataset.id;
+        await refreshSelectedContext();
+        renderDetail();
+        renderGroups();
+      }));
+
+      root.querySelectorAll("[data-copy]").forEach(button => button.addEventListener("click", async event => {
+        const sessionId = event.currentTarget.dataset.copy;
+        const context = await loadContextForSession(sessionId);
+        copyText(context?.lastCommand || "—", "已复制最近命令");
+      }));
+    }
+
+    function rowHtml(s) {
+      const conf = Math.round(s.confidence * 100);
+      return `<div class="row ${s.status} ${s.id === selectedId ? "selected" : ""} ${s.id === promotedId ? "promoted" : ""}" data-id="${s.id}">
+        <div class="state-bar"></div>
+        <div class="cell"><span class="tool">${s.tool}</span></div>
+        <div class="cell"><div class="title">${escapeHtml(s.title)}</div><div class="sub mono">${escapeHtml(s.cwd)}</div></div>
+        <div class="cell"><div>${escapeHtml(s.workspace)}</div><div class="sub">${escapeHtml(s.duration)}</div></div>
+        <div class="cell phase">${escapeHtml(s.phase)}</div>
+        <div class="cell"><div>${escapeHtml(s.blocker)}</div><div class="sub">${escapeHtml(s.lastOutput)}</div></div>
+        <div class="cell confidence">${conf}%</div>
+        <div class="cell actions">
+          <a class="mini" href="${s.route}">回到</a>
+          <button class="mini" type="button" data-copy="${s.id}">复制命令</button>
+        </div>
+      </div>`;
+    }
+
+    function renderDetail() {
+      const s = sessionById(selectedId) || (data.sessions || [])[0];
+      if (!s) return;
+      const conf = Math.round(s.confidence * 100);
+      document.getElementById("d-status").className = `pill ${s.status}`;
+      document.getElementById("d-status").textContent = s.statusLabel;
+      document.getElementById("d-title").textContent = s.title;
+      document.getElementById("d-tool").textContent = s.tool;
+      document.getElementById("d-workspace").textContent = s.workspace;
+      document.getElementById("d-cwd").textContent = s.cwd;
+      document.getElementById("d-phase").textContent = s.phase;
+      document.getElementById("d-blocker").textContent = s.blocker;
+      document.getElementById("d-confidence").textContent = `${conf}%`;
+      document.getElementById("a-session").href = s.route;
+      document.getElementById("a-command").onclick = () => copyText(selectedContext?.lastCommand || "—", "已复制最近命令");
+      document.getElementById("a-cwd").onclick = () => showToast(`打开 ${s.cwd}`);
+      document.getElementById("quick-events").innerHTML = (selectedContext?.timeline || [
+        { time: "状态", label: s.statusLabel, detail: s.blocker },
+        { time: "最近输出", label: "preview", detail: s.lastOutput },
+        { time: "最近命令", label: "command", detail: selectedContext?.lastCommand || s.lastCommand || "—" }
+      ]).slice(0, 3).map(item => `<div class="event"><time>${escapeHtml(item.time)}</time><div><strong>${escapeHtml(item.label)}</strong><div>${escapeHtml(item.detail)}</div></div></div>`).join("");
+    }
+
+    function sessionById(id) {
+      return (data.sessions || []).find(s => s.id === id);
+    }
+
+    function formatClock(value) {
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) return value;
+      return date.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    }
+
+    function copyText(text, label) {
+      navigator.clipboard?.writeText(String(text || ""))
+        .then(() => showToast(label))
+        .catch(() => showToast(text));
+    }
+
+    function showToast(text) {
+      const toast = document.getElementById("toast");
+      toast.textContent = text;
+      toast.classList.add("show");
+      clearTimeout(showToast.timer);
+      showToast.timer = setTimeout(() => toast.classList.remove("show"), 1600);
+    }
+
+    document.querySelectorAll(".nav-row").forEach(btn => btn.addEventListener("click", () => {
+      document.querySelectorAll(".nav-row").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      activeStatus = btn.dataset.status;
+      renderGroups();
+    }));
+    document.querySelectorAll(".filter-row").forEach(btn => btn.addEventListener("click", () => {
+      document.querySelectorAll(".filter-row").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      activeTool = btn.dataset.tool;
+      renderGroups();
+    }));
+    document.getElementById("workspace").addEventListener("change", event => {
+      activeWorkspace = event.target.value;
+      promotedId = "";
+      renderGroups();
+      showToast("工作区已即时重排");
+    });
+    document.getElementById("search").addEventListener("input", event => {
+      activeSearch = event.target.value;
+      renderGroups();
+    });
+    document.getElementById("simulate").addEventListener("click", async () => {
+      await loadData({ preserveSelection: true, silent: false });
+    });
+    document.getElementById("notice-open").addEventListener("click", () => {
+      const s = sessionById(promotedId || selectedId);
+      if (s) location.href = s.route;
+    });
+
+    function render() {
+      renderMetrics();
+      renderGroups();
+      renderDetail();
+    }
+
+    function startAutoRefresh() {
+      clearInterval(refreshTimer);
+      refreshTimer = setInterval(() => {
+        void loadData({ preserveSelection: true, silent: true });
+      }, REFRESH_INTERVAL_MS);
+    }
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) return;
+      void loadData({ preserveSelection: true, silent: true });
+    });
+
+    startAutoRefresh();
+    loadData({ preserveSelection: false, silent: true });
+  </script>
+</body>
+</html>

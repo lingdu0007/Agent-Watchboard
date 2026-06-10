@@ -1,0 +1,490 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Agent Watchboard · 会话详情</title>
+  <style>
+    :root {
+      --bg: oklch(97.8% 0.006 250);
+      --surface: oklch(100% 0 0);
+      --surface-2: oklch(96.5% 0.007 250);
+      --surface-3: oklch(94.5% 0.01 250);
+      --fg: oklch(20% 0.018 245);
+      --muted: oklch(50% 0.016 245);
+      --quiet: oklch(64% 0.012 245);
+      --border: oklch(89% 0.008 245);
+      --border-strong: oklch(81% 0.012 245);
+      --accent: oklch(57% 0.15 218);
+      --waiting: oklch(67% 0.16 55);
+      --failed: oklch(58% 0.19 24);
+      --stalled: oklch(75% 0.14 88);
+      --running: oklch(62% 0.15 220);
+      --completed: oklch(57% 0.1 155);
+      --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
+      --mono: "JetBrains Mono", "IBM Plex Mono", ui-monospace, Menlo, monospace;
+      --ease: cubic-bezier(0.23, 1, 0.32, 1);
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--fg); font: 12px/1.4 var(--font); letter-spacing: 0; }
+    button { font: inherit; }
+    a { color: inherit; }
+    .app { min-height: 100vh; display: grid; grid-template-rows: auto 1fr; }
+    .summary { position: sticky; top: 0; z-index: 2; background: color-mix(in oklch, var(--surface), var(--surface-2) 35%); border-bottom: 1px solid var(--border); }
+    .summary-inner { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 18px; padding: 14px; }
+    .crumb { display: flex; align-items: center; gap: 8px; color: var(--muted); margin-bottom: 8px; }
+    .crumb a { text-decoration: none; border-bottom: 1px solid var(--border-strong); }
+    h1 { margin: 0; font: 720 20px/1.15 var(--font); letter-spacing: 0; }
+    .headline { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+    .pill { display: inline-flex; align-items: center; min-height: 22px; padding: 0 7px; border: 1px solid var(--border); font: 650 11px var(--mono); background: var(--surface); }
+    .waiting { --state: var(--waiting); }
+    .failed { --state: var(--failed); }
+    .stalled { --state: var(--stalled); }
+    .running { --state: var(--running); }
+    .completed { --state: var(--completed); }
+    .pill.state { border-color: color-mix(in oklch, var(--state), var(--border) 50%); background: color-mix(in oklch, var(--state), white 88%); color: color-mix(in oklch, var(--state), black 25%); }
+    .blocker { margin-top: 10px; border-left: 3px solid var(--state, var(--accent)); padding-left: 10px; color: var(--fg); }
+    .blocker span { color: var(--muted); }
+    .metrics { display: grid; grid-template-columns: repeat(4, 96px); border: 1px solid var(--border); background: var(--surface); align-self: start; }
+    .metric { padding: 9px; border-right: 1px solid var(--border); }
+    .metric:last-child { border-right: 0; }
+    .metric span { display: block; color: var(--quiet); font-size: 10px; }
+    .metric strong { display: block; margin-top: 5px; font: 700 14px/1 var(--mono); }
+    .layout { display: grid; grid-template-columns: minmax(0, 1fr) 312px; gap: 12px; padding: 12px; }
+    .content { min-width: 0; display: grid; gap: 12px; }
+    .facts { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border: 1px solid var(--border); background: var(--surface); }
+    .fact { padding: 10px; border-right: 1px solid var(--border); min-height: 62px; }
+    .fact:last-child { border-right: 0; }
+    .fact span { display: block; color: var(--quiet); font-size: 10px; text-transform: uppercase; font-family: var(--mono); }
+    .fact strong { display: block; margin-top: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tabs { border: 1px solid var(--border); background: var(--surface); min-width: 0; }
+    .tabbar { display: flex; gap: 0; border-bottom: 1px solid var(--border); background: var(--surface-2); overflow-x: auto; }
+    .tab { border: 0; border-right: 1px solid var(--border); background: transparent; min-height: 34px; padding: 0 12px; cursor: pointer; color: var(--muted); }
+    .tab.active { color: var(--fg); background: var(--surface); box-shadow: inset 0 -2px 0 var(--accent); }
+    .panel { display: none; padding: 12px; }
+    .panel.active { display: block; }
+    .timeline { border: 1px solid var(--border); }
+    .event { display: grid; grid-template-columns: 86px 92px minmax(0, 1fr); min-height: 46px; border-bottom: 1px solid var(--border); align-items: center; }
+    .event:last-child { border-bottom: 0; }
+    .event > * { padding: 8px 10px; }
+    .event time { color: var(--quiet); font-family: var(--mono); }
+    .kind { font: 650 11px var(--mono); }
+    .kind.phase { color: var(--accent); }
+    .kind.action { color: var(--completed); }
+    .kind.blocker { color: var(--waiting); border-left: 0; padding-left: 10px; }
+    .kind.metric { color: var(--muted); }
+    .event-detail strong { display: block; margin-bottom: 2px; }
+    .event-detail span { color: var(--muted); }
+    .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+    .seg { display: inline-flex; border: 1px solid var(--border); background: var(--surface-2); }
+    .seg button { border: 0; border-right: 1px solid var(--border); background: transparent; min-height: 28px; padding: 0 9px; cursor: pointer; }
+    .seg button:last-child { border-right: 0; }
+    .seg button.active { background: var(--surface); color: var(--accent); }
+    .output { border: 1px solid var(--border); background: var(--surface-2); }
+    .output-line { display: grid; grid-template-columns: 24px 1fr; gap: 10px; padding: 10px; border-bottom: 1px solid var(--border); }
+    .output-line:last-child { border-bottom: 0; }
+    .bullet { width: 18px; height: 18px; border: 1px solid var(--border-strong); display: grid; place-items: center; font: 700 10px var(--mono); background: var(--surface); }
+    pre { margin: 0; white-space: pre-wrap; word-break: break-word; font: 12px/1.55 var(--mono); }
+    .terminal { border: 1px solid var(--border); background: oklch(18% 0.018 245); color: oklch(94% 0.006 245); padding: 12px; }
+    .grid-table { border: 1px solid var(--border); }
+    .grid-head, .grid-row { display: grid; align-items: center; border-bottom: 1px solid var(--border); }
+    .grid-head { min-height: 30px; background: var(--surface-2); color: var(--quiet); font: 650 10px var(--mono); text-transform: uppercase; }
+    .grid-row { min-height: 42px; }
+    .grid-row:last-child { border-bottom: 0; }
+    .commands .grid-head, .commands .grid-row { grid-template-columns: minmax(280px, 1fr) 82px 92px 74px; }
+    .files .grid-head, .files .grid-row { grid-template-columns: minmax(260px, 1fr) 86px minmax(220px, 1fr) 82px; }
+    .grid-head span, .grid-row span { padding: 8px 10px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .cmd { font-family: var(--mono); }
+    .state-chip { display: inline-flex; width: fit-content; min-height: 21px; align-items: center; padding: 0 7px; border: 1px solid var(--border); background: var(--surface-2); font: 650 11px var(--mono); }
+    .side { display: grid; align-content: start; gap: 12px; }
+    .side-panel { border: 1px solid var(--border); background: var(--surface); padding: 12px; display: grid; gap: 10px; }
+    .side-panel h2 { margin: 0; font-size: 13px; }
+    .action { min-height: 34px; border: 1px solid var(--border-strong); background: var(--surface); cursor: pointer; }
+    .action.primary { background: var(--accent); border-color: var(--accent); color: white; }
+    .copy-box { border: 1px solid var(--border); background: var(--surface-2); padding: 10px; color: var(--muted); font-family: var(--mono); }
+    .toast { position: fixed; right: 14px; bottom: 14px; background: var(--fg); color: white; border: 1px solid var(--fg); padding: 9px 11px; opacity: 0; transform: translateY(8px); transition: 160ms var(--ease); pointer-events: none; }
+    .toast.show { opacity: 1; transform: translateY(0); }
+    @media (max-width: 1000px) {
+      .summary-inner, .layout { grid-template-columns: 1fr; }
+      .metrics { grid-template-columns: repeat(4, 1fr); }
+      .facts { grid-template-columns: 1fr 1fr; }
+      .side { grid-row: 1; }
+    }
+    @media (max-width: 640px) {
+      .metrics, .facts { grid-template-columns: 1fr 1fr; }
+      .event, .commands .grid-head, .commands .grid-row, .files .grid-head, .files .grid-row { grid-template-columns: 1fr; }
+      .grid-head { display: none; }
+      .summary-inner, .layout { padding: 8px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="summary" id="summary">
+      <div class="summary-inner">
+        <div>
+          <div class="crumb"><a href="dashboard.html">首页看板</a><span>/</span><span id="session-id">session</span></div>
+          <div class="headline"><span class="pill state waiting" id="status-pill">等待你</span><h1 id="title">加载中</h1></div>
+          <div class="blocker waiting" id="blocker"><span>当前 blocker：</span>—</div>
+        </div>
+        <div class="metrics" aria-label="运行指标">
+          <div class="metric"><span>运行时长</span><strong id="duration">—</strong></div>
+          <div class="metric"><span>CPU</span><strong id="cpu">—</strong></div>
+          <div class="metric"><span>内存</span><strong id="memory">—</strong></div>
+          <div class="metric"><span>子进程</span><strong id="children">—</strong></div>
+        </div>
+      </div>
+    </header>
+    <div class="layout">
+      <main class="content">
+        <section class="facts" aria-label="会话摘要">
+          <div class="fact"><span>Tool</span><strong id="tool">—</strong></div>
+          <div class="fact"><span>Phase</span><strong id="phase">—</strong></div>
+          <div class="fact"><span>Workspace</span><strong id="workspace">—</strong></div>
+          <div class="fact"><span>CWD</span><strong id="cwd">—</strong></div>
+          <div class="fact"><span>Confidence</span><strong id="confidence">—</strong></div>
+        </section>
+        <section class="tabs">
+          <div class="tabbar" role="tablist">
+            <button class="tab active" data-tab="timeline">时间线</button>
+            <button class="tab" data-tab="output">输出</button>
+            <button class="tab" data-tab="commands">命令</button>
+            <button class="tab" data-tab="files">文件</button>
+            <button class="tab" data-tab="terminal">原始输出</button>
+          </div>
+          <div class="panel active" id="tab-timeline">
+            <div class="timeline" id="timeline"></div>
+          </div>
+          <div class="panel" id="tab-output">
+            <div class="toolbar">
+              <strong>结构化增强视图</strong>
+              <div class="seg"><button class="active" data-output="structured">结构化</button><button data-output="terminal">原始</button></div>
+            </div>
+            <div id="output-view"></div>
+          </div>
+          <div class="panel" id="tab-commands">
+            <div class="grid-table commands" id="commands"></div>
+          </div>
+          <div class="panel" id="tab-files">
+            <div class="grid-table files" id="files"></div>
+          </div>
+          <div class="panel" id="tab-terminal">
+            <div class="terminal"><pre id="terminal-lines">—</pre></div>
+          </div>
+        </section>
+      </main>
+      <aside class="side">
+        <section class="side-panel">
+          <h2>固定动作区</h2>
+          <button class="action primary" id="resume">回到会话</button>
+          <button class="action" id="open-cwd">打开 cwd</button>
+          <button class="action" id="copy-command">复制最近命令</button>
+          <button class="action" id="copy-error">复制最近错误</button>
+        </section>
+        <section class="side-panel">
+          <h2>最近命令</h2>
+          <div class="copy-box" id="recent-command">—</div>
+        </section>
+        <section class="side-panel">
+          <h2>通知入口路径</h2>
+          <div class="copy-box" id="route">—</div>
+        </section>
+      </aside>
+    </div>
+  </div>
+  <div class="toast" id="toast">已复制</div>
+  <script>
+    const API_BASE = "http://127.0.0.1:8787";
+    const REFRESH_INTERVAL_MS = 8000;
+    let data = { sessions: [], detail: {} };
+    let session = null;
+    let liveDetail = null;
+    let outputMode = "structured";
+    let liveMode = false;
+    let refreshTimer = null;
+
+    async function fetchApi(path, init) {
+      const response = await fetch(`${API_BASE}${path}`, init);
+      const payload = await response.json();
+      if (!payload.ok) throw new Error(payload.error?.message || `API request failed: ${path}`);
+      return payload.data;
+    }
+
+    function mapSessionState(value) {
+      if (value === "waiting_input" || value === "waiting_permission") return "waiting";
+      if (value === "failed" || value === "killed") return "failed";
+      if (value === "completed") return "completed";
+      return "running";
+    }
+
+    function mapConfidence(value) {
+      return value === "high" ? 0.94 : value === "medium" ? 0.78 : 0.52;
+    }
+
+    function labelForState(value) {
+      return { waiting: "等待你", failed: "已失败", stalled: "疑似卡死", running: "运行中", completed: "最近完成" }[value] || value;
+    }
+
+    function formatDuration(startedAt, endedAt) {
+      const startMs = Date.parse(startedAt || "");
+      const endMs = Date.parse(endedAt || new Date().toISOString());
+      if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return "—";
+      const diff = Math.floor((endMs - startMs) / 1000);
+      const minutes = Math.floor(diff / 60);
+      const seconds = diff % 60;
+      const hours = Math.floor(minutes / 60);
+      if (hours > 0) return `${hours}h ${minutes % 60}m`;
+      return `${minutes}m ${String(seconds).padStart(2, "0")}s`;
+    }
+
+    function formatClock(value) {
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) return value;
+      return date.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    }
+
+    function formatMemory(bytes) {
+      if (!Number.isFinite(bytes)) return "—";
+      const mb = bytes / (1024 * 1024);
+      return mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${Math.round(mb)} MB`;
+    }
+
+    function basename(value) {
+      const parts = String(value || "").split("/").filter(Boolean);
+      return parts[parts.length - 1] || "unknown";
+    }
+
+    function escapeHtml(value) {
+      return String(value).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+    }
+
+    function normalizeSession(summary) {
+      const status = mapSessionState(summary.sessionState);
+      return {
+        id: summary.id,
+        tool: summary.tool === "claude" ? "Claude" : "Codex",
+        status,
+        statusLabel: labelForState(status),
+        priority: summary.blockerPriority || 99,
+        title: summary.title || summary.currentTaskTitle || summary.id,
+        workspace: summary.workspaceLabel || basename(summary.gitRoot || summary.cwd),
+        cwd: summary.cwd,
+        phase: summary.currentPhaseTitle || summary.activityState || "unknown",
+        blocker: summary.blockerReason || "无",
+        lastOutput: summary.lastOutputPreview || "—",
+        confidence: mapConfidence(summary.confidence),
+        duration: formatDuration(summary.startedAt, summary.endedAt || summary.updatedAt),
+        cpu: Number.isFinite(summary.metrics?.cpuPercent) ? `${summary.metrics.cpuPercent}%` : "—",
+        memory: formatMemory(summary.metrics?.memoryBytes),
+        children: Number.isFinite(summary.metrics?.childProcessCount) ? String(summary.metrics.childProcessCount) : "—",
+        lastCommand: "—",
+        route: `/sessions/${summary.id}`
+      };
+    }
+
+    async function loadFallbackData() {
+      try {
+        const res = await fetch("data.json", { cache: "no-store" });
+        return await res.json();
+      } catch {
+        return { sessions: [], detail: {} };
+      }
+    }
+
+    async function loadLiveDetail(sessionId) {
+      const [summary, timeline, outputs, commands, files] = await Promise.all([
+        fetchApi(`/api/sessions/${sessionId}`),
+        fetchApi(`/api/sessions/${sessionId}/timeline`),
+        fetchApi(`/api/sessions/${sessionId}/outputs`),
+        fetchApi(`/api/sessions/${sessionId}/commands`),
+        fetchApi(`/api/sessions/${sessionId}/file-events`)
+      ]);
+
+      const normalized = normalizeSession(summary.summary);
+      normalized.lastCommand = commands.items[0]?.text || "—";
+
+      return {
+        session: normalized,
+        detail: {
+          timeline: timeline.items.map(item => ({
+            kind: item.kind,
+            time: formatClock(item.timestamp),
+            label: item.title,
+            detail: item.detail || (item.activityState ? `activity=${item.activityState}` : "无附加说明")
+          })),
+          commands: commands.items,
+          files: files.items,
+          structuredOutput: outputs.items.filter(item => item.stream !== "raw").map(item => item.text),
+          terminalLines: outputs.items.map(item => `${item.stream}: ${item.text}`)
+        }
+      };
+    }
+
+    async function loadData({ silent = false } = {}) {
+      const requestedId = location.hash.replace("#", "");
+      try {
+        const liveSessions = await fetchApi("/api/sessions");
+        const sessionId = requestedId || liveSessions.items[0]?.id;
+        if (!sessionId) throw new Error("No sessions returned by daemon");
+        const payload = await loadLiveDetail(sessionId);
+        session = payload.session;
+        liveDetail = payload.detail;
+        liveMode = true;
+        render();
+        if (!silent) showToast("已刷新会话详情");
+        return;
+      } catch {
+        data = await loadFallbackData();
+        const id = requestedId || data.detail?.selectedSessionId || data.sessions?.[0]?.id;
+        session = data.sessions.find(item => item.id === id) || data.sessions[0];
+        liveMode = false;
+        liveDetail = null;
+        render();
+        if (!silent) showToast("已切回 fallback 详情");
+      }
+    }
+
+    function render() {
+      if (!session) return;
+      const statusClass = session.status;
+      document.getElementById("summary").className = `summary ${statusClass}`;
+      document.getElementById("session-id").textContent = session.id;
+      document.getElementById("status-pill").className = `pill state ${statusClass}`;
+      document.getElementById("status-pill").textContent = session.statusLabel;
+      document.getElementById("title").textContent = session.title;
+      document.getElementById("blocker").className = `blocker ${statusClass}`;
+      document.getElementById("blocker").innerHTML = `<span>当前 blocker：</span>${escapeHtml(session.blocker)}`;
+      document.getElementById("duration").textContent = session.duration;
+      document.getElementById("cpu").textContent = session.cpu;
+      document.getElementById("memory").textContent = session.memory;
+      document.getElementById("children").textContent = session.children;
+      document.getElementById("tool").textContent = session.tool;
+      document.getElementById("phase").textContent = session.phase;
+      document.getElementById("workspace").textContent = session.workspace;
+      document.getElementById("cwd").textContent = session.cwd;
+      document.getElementById("confidence").textContent = `${Math.round(session.confidence * 100)}%`;
+      document.getElementById("recent-command").textContent = session.lastCommand;
+      document.getElementById("route").textContent = `/sessions/${session.id}`;
+      renderTimeline();
+      renderOutput();
+      renderCommands();
+      renderFiles();
+      document.getElementById("terminal-lines").textContent = terminalLines().join("\n");
+    }
+
+    function timelineItems() {
+      if (liveMode && liveDetail?.timeline?.length) return liveDetail.timeline;
+      const base = data.detail.timeline || [];
+      if (session.id === data.detail.selectedSessionId) return base;
+      return [
+        { kind: "phase", time: "now-12m", label: `进入 ${session.phase}`, detail: `${session.tool} 在 ${session.workspace} 中继续执行` },
+        { kind: session.status === "running" || session.status === "completed" ? "action" : "blocker", time: "now-06m", label: session.statusLabel, detail: session.blocker },
+        { kind: "metric", time: "now", label: "资源采样", detail: `CPU ${session.cpu}，内存 ${session.memory}，子进程 ${session.children}` }
+      ];
+    }
+
+    function renderTimeline() {
+      document.getElementById("timeline").innerHTML = timelineItems().map(item => `<div class="event">
+        <time>${escapeHtml(item.time)}</time>
+        <span class="kind ${item.kind}">${escapeHtml(item.kind)}</span>
+        <div class="event-detail"><strong>${escapeHtml(item.label)}</strong><span>${escapeHtml(item.detail)}</span></div>
+      </div>`).join("");
+    }
+
+    function renderOutput() {
+      const root = document.getElementById("output-view");
+      if (outputMode === "terminal") {
+        root.innerHTML = `<div class="terminal"><pre>${escapeHtml(terminalLines().join("\n"))}</pre></div>`;
+        return;
+      }
+      const lines = liveMode
+        ? (liveDetail?.structuredOutput?.length ? liveDetail.structuredOutput : [`当前判断：${session.statusLabel}`, `原因：${session.blocker}`])
+        : (session.id === data.detail.selectedSessionId ? data.detail.structuredOutput : [
+            `当前判断：${session.statusLabel}，优先级 ${session.priority}。`,
+            `原因：${session.blocker}`,
+            `最近输出：${session.lastOutput}`
+          ]);
+      root.innerHTML = `<div class="output">${lines.map((line, index) => `<div class="output-line"><span class="bullet">${index + 1}</span><div>${escapeHtml(line)}</div></div>`).join("")}</div>`;
+    }
+
+    function renderCommands() {
+      const commands = liveMode
+        ? (liveDetail?.commands || [])
+        : (session.id === data.detail.selectedSessionId ? data.detail.commands : [
+            { text: session.lastCommand, exitCode: session.status === "failed" ? 1 : "pending", state: session.status, duration: session.status === "completed" ? "3.4s" : "—" }
+          ]);
+      document.getElementById("commands").innerHTML = `<div class="grid-head"><span>命令文本</span><span>退出码</span><span>状态</span><span>耗时</span></div>` +
+        commands.map(cmd => `<div class="grid-row"><span class="cmd">${escapeHtml(cmd.text)}</span><span>${escapeHtml(cmd.exitCode)}</span><span><span class="state-chip">${escapeHtml(cmd.state)}</span></span><span>${escapeHtml(cmd.duration)}</span></div>`).join("");
+    }
+
+    function renderFiles() {
+      const files = liveMode
+        ? (liveDetail?.files || [])
+        : (session.id === data.detail.selectedSessionId ? data.detail.files : [
+            { path: `${session.cwd}/README.md`, change: session.status === "completed" ? "modified" : "observed", summary: session.lastOutput, confidence: session.confidence }
+          ]);
+      document.getElementById("files").innerHTML = `<div class="grid-head"><span>文件</span><span>变更类型</span><span>Diff 摘要</span><span>信心</span></div>` +
+        files.map(file => `<div class="grid-row"><span class="cmd">${escapeHtml(file.path)}</span><span>${escapeHtml(file.change)}</span><span>${escapeHtml(file.summary)}</span><span>${Math.round(file.confidence * 100)}%</span></div>`).join("");
+    }
+
+    function terminalLines() {
+      if (liveMode) return liveDetail?.terminalLines || [];
+      if (session.id === data.detail.selectedSessionId) return data.detail.terminalLines || [];
+      return [
+        `${session.tool.toLowerCase()}: ${session.lastOutput}`,
+        `cwd: ${session.cwd}`,
+        `phase: ${session.phase}`,
+        `command: ${session.lastCommand}`
+      ];
+    }
+
+    function copyText(text, label) {
+      navigator.clipboard?.writeText(String(text || "")).then(() => showToast(label)).catch(() => showToast(text));
+    }
+
+    function showToast(text) {
+      const toast = document.getElementById("toast");
+      toast.textContent = text;
+      toast.classList.add("show");
+      clearTimeout(showToast.timer);
+      showToast.timer = setTimeout(() => toast.classList.remove("show"), 1500);
+    }
+
+    document.querySelectorAll(".tab").forEach(tab => tab.addEventListener("click", () => {
+      document.querySelectorAll(".tab").forEach(item => item.classList.remove("active"));
+      document.querySelectorAll(".panel").forEach(item => item.classList.remove("active"));
+      tab.classList.add("active");
+      document.getElementById(`tab-${tab.dataset.tab}`).classList.add("active");
+    }));
+    document.querySelectorAll("[data-output]").forEach(button => button.addEventListener("click", () => {
+      document.querySelectorAll("[data-output]").forEach(item => item.classList.remove("active"));
+      button.classList.add("active");
+      outputMode = button.dataset.output;
+      renderOutput();
+    }));
+    document.getElementById("resume").addEventListener("click", () => showToast(`回到 ${session.tool} 会话 ${session.id}`));
+    document.getElementById("open-cwd").addEventListener("click", () => showToast(`打开 ${session.cwd}`));
+    document.getElementById("copy-command").addEventListener("click", () => copyText(session.lastCommand, "已复制最近命令"));
+    document.getElementById("copy-error").addEventListener("click", () => copyText(session.blocker, "已复制最近错误/阻塞"));
+
+    function startAutoRefresh() {
+      clearInterval(refreshTimer);
+      refreshTimer = setInterval(() => {
+        void loadData({ silent: true });
+      }, REFRESH_INTERVAL_MS);
+    }
+
+    window.addEventListener("hashchange", () => {
+      void loadData({ silent: true });
+    });
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) return;
+      void loadData({ silent: true });
+    });
+
+    startAutoRefresh();
+    loadData({ silent: true });
+  </script>
+</body>
+</html>

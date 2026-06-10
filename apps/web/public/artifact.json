@@ -1,0 +1,35 @@
+{
+  "title": "Agent Watchboard Live Console",
+  "slug": "agent-watchboard-live-console",
+  "pinned": true,
+  "status": "active",
+  "preview": {
+    "type": "html",
+    "entry": "index.html"
+  },
+  "document": {
+    "format": "html_template_v1",
+    "templatePath": "template.html",
+    "generatedPreviewPath": "index.html",
+    "dataPath": "data.json",
+    "dataJson": {},
+    "sourceJson": {
+      "type": "local_file",
+      "toolName": "watchboard.mock_snapshot",
+      "input": {
+        "path": "data.json",
+        "mode": "mock_refreshable",
+        "cadence": "manual"
+      },
+      "outputMapping": {
+        "dataPaths": [
+          { "from": "summary", "to": "summary" },
+          { "from": "sessions", "to": "sessions" },
+          { "from": "gateway", "to": "gateway" }
+        ],
+        "transform": "identity"
+      },
+      "refreshPermission": "manual_refresh_granted_for_read_only"
+    }
+  }
+}

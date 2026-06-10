@@ -1,0 +1,22 @@
+{
+  "generatedAt": "2026-06-10T10:18:00+08:00",
+  "generatedBy": "agent",
+  "notes": "Mock refreshable Agent Watchboard prototype. Data is normalized preview state only; no credentials, provider envelopes, auth material, or full logs are stored.",
+  "sources": [
+    {
+      "label": "User brief",
+      "type": "user_input",
+      "ref": "Agent Watchboard local console requirements"
+    },
+    {
+      "label": "Mock session snapshot",
+      "type": "local_file",
+      "ref": "data.json"
+    },
+    {
+      "label": "Live artifact template contract",
+      "type": "derived",
+      "ref": "html_template_v1"
+    }
+  ]
+}

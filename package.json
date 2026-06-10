@@ -1,0 +1,19 @@
+{
+  "name": "realtime-agent-dashboard",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n daemon,web -c green,cyan \"npm run dev --workspace @kanban/daemon\" \"npm run dev --workspace @kanban/web\"",
+    "build": "npm run build --workspace @kanban/event-schema && npm run build --workspace @kanban/daemon && npm run build --workspace @kanban/web",
+    "typecheck": "npm run typecheck --workspace @kanban/event-schema && npm run typecheck --workspace @kanban/daemon && npm run typecheck --workspace @kanban/web"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.0",
+    "typescript": "^5.8.3"
+  }
+}

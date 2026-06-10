@@ -1,0 +1,1692 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Agent Watchboard · Claude Hook Gateway</title>
+  <style>
+    :root {
+      --bg: oklch(97.2% 0.013 88);
+      --bg-deep: oklch(93.7% 0.018 86);
+      --surface: oklch(99.2% 0.005 90);
+      --surface-2: oklch(97.1% 0.01 88);
+      --surface-3: oklch(94.8% 0.012 84);
+      --ink: oklch(23% 0.028 251);
+      --muted: oklch(52% 0.02 246);
+      --quiet: oklch(66% 0.015 240);
+      --border: oklch(87% 0.01 90);
+      --border-strong: oklch(75% 0.017 235);
+      --accent: oklch(60% 0.16 213);
+      --accent-soft: oklch(94% 0.03 214);
+      --signal: oklch(69% 0.12 170);
+      --signal-soft: oklch(94% 0.03 165);
+      --warning: oklch(77% 0.14 78);
+      --warning-soft: oklch(96% 0.03 78);
+      --danger: oklch(61% 0.19 28);
+      --danger-soft: oklch(95% 0.04 28);
+      --shadow: 0 24px 60px color-mix(in oklch, var(--ink), transparent 90%);
+      --font-sans: "Avenir Next", "Segoe UI", "PingFang SC", "Hiragino Sans GB", sans-serif;
+      --font-display: "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+      --font-mono: "IBM Plex Mono", "JetBrains Mono", ui-monospace, Menlo, monospace;
+      --ease: cubic-bezier(0.22, 1, 0.36, 1);
+      --radius: 24px;
+      --radius-sm: 16px;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: var(--ink);
+      font: 13px/1.5 var(--font-sans);
+      background:
+        radial-gradient(circle at top left, color-mix(in oklch, var(--warning), white 76%), transparent 28%),
+        radial-gradient(circle at top right, color-mix(in oklch, var(--accent), white 84%), transparent 24%),
+        linear-gradient(180deg, var(--bg), var(--bg-deep));
+      letter-spacing: 0;
+    }
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background-image:
+        linear-gradient(color-mix(in oklch, var(--border), transparent 45%) 1px, transparent 1px),
+        linear-gradient(90deg, color-mix(in oklch, var(--border), transparent 45%) 1px, transparent 1px);
+      background-size: 28px 28px;
+      mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.36), transparent 72%);
+    }
+    button, a { font: inherit; color: inherit; }
+    a { text-decoration: none; }
+    h1, h2, h3, p { margin: 0; }
+
+    .shell {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      backdrop-filter: blur(18px);
+      background: color-mix(in oklch, var(--surface), transparent 12%);
+      border-bottom: 1px solid color-mix(in oklch, var(--border), transparent 24%);
+    }
+    .shell-inner {
+      max-width: 1500px;
+      margin: 0 auto;
+      padding: 14px 22px;
+      display: flex;
+      align-items: center;
+      gap: 18px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+    .mark {
+      width: 36px;
+      height: 36px;
+      border-radius: 12px;
+      display: grid;
+      place-items: center;
+      font: 700 12px var(--font-mono);
+      color: white;
+      background:
+        linear-gradient(135deg, color-mix(in oklch, var(--accent), black 10%), color-mix(in oklch, var(--signal), black 4%));
+      box-shadow: 0 14px 28px color-mix(in oklch, var(--accent), transparent 72%);
+    }
+    .brand-copy strong {
+      display: block;
+      font-size: 14px;
+      letter-spacing: 0.02em;
+    }
+    .brand-copy span {
+      display: block;
+      color: var(--muted);
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      font-family: var(--font-mono);
+    }
+    .shell-links {
+      margin-left: auto;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .page {
+      max-width: 1500px;
+      margin: 0 auto;
+      padding: 20px 22px 36px;
+      display: grid;
+      grid-template-columns: 280px minmax(0, 1fr);
+      gap: 18px;
+    }
+
+    .rail {
+      display: grid;
+      align-content: start;
+      gap: 16px;
+      position: sticky;
+      top: 84px;
+      align-self: start;
+    }
+    .card,
+    .rail-card {
+      position: relative;
+      overflow: hidden;
+      border: 1px solid color-mix(in oklch, var(--border), transparent 16%);
+      background: color-mix(in oklch, var(--surface), transparent 2%);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      animation: rise 520ms var(--ease) both;
+    }
+    .card::after,
+    .rail-card::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.25), transparent 18%);
+      opacity: 0.8;
+    }
+    .rail-card {
+      padding: 16px;
+      border-radius: 22px;
+    }
+    .label {
+      color: var(--quiet);
+      font: 650 11px/1.2 var(--font-mono);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+    .muted { color: var(--muted); }
+    .mono { font-family: var(--font-mono); }
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--quiet);
+      font: 650 11px/1.2 var(--font-mono);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+    .eyebrow::before {
+      content: "";
+      width: 18px;
+      height: 1px;
+      background: currentColor;
+      opacity: 0.7;
+    }
+
+    .status-card {
+      background:
+        linear-gradient(160deg, color-mix(in oklch, var(--surface), white 8%), color-mix(in oklch, var(--surface-2), var(--accent) 7%));
+    }
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 32px;
+      padding: 0 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      font: 700 12px/1 var(--font-mono);
+      width: fit-content;
+      margin: 14px 0 10px;
+    }
+    .status-pill::before {
+      content: "";
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: currentColor;
+      box-shadow: 0 0 0 8px color-mix(in oklch, currentColor, transparent 84%);
+      animation: pulse 1.9s ease-in-out infinite;
+    }
+    .status-ready {
+      color: color-mix(in oklch, var(--warning), black 24%);
+      border-color: color-mix(in oklch, var(--warning), var(--border) 48%);
+      background: color-mix(in oklch, var(--warning-soft), white 36%);
+    }
+    .status-applied {
+      color: color-mix(in oklch, var(--signal), black 28%);
+      border-color: color-mix(in oklch, var(--signal), var(--border) 50%);
+      background: color-mix(in oklch, var(--signal-soft), white 34%);
+    }
+    .status-rolled-back {
+      color: color-mix(in oklch, var(--danger), black 18%);
+      border-color: color-mix(in oklch, var(--danger), var(--border) 50%);
+      background: color-mix(in oklch, var(--danger-soft), white 28%);
+    }
+    .status-title {
+      margin-top: 2px;
+      font: 700 24px/1.08 var(--font-display);
+      letter-spacing: -0.02em;
+    }
+    .status-copy { margin-top: 8px; color: var(--muted); }
+
+    .rail-nav {
+      display: grid;
+      gap: 8px;
+    }
+    .rail-nav a {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      min-height: 42px;
+      padding: 0 14px;
+      border-radius: 16px;
+      border: 1px solid transparent;
+      color: var(--ink);
+      background: color-mix(in oklch, var(--surface-2), transparent 22%);
+      transition: transform 180ms var(--ease), border-color 180ms var(--ease), background 180ms var(--ease);
+    }
+    .rail-nav a:hover {
+      transform: translateX(4px);
+      border-color: var(--border);
+      background: color-mix(in oklch, var(--surface-2), var(--accent) 6%);
+    }
+    .rail-nav span:last-child {
+      color: var(--quiet);
+      font-family: var(--font-mono);
+      font-size: 11px;
+    }
+
+    .mini-stats {
+      display: grid;
+      gap: 10px;
+    }
+    .mini-stat {
+      padding-top: 10px;
+      border-top: 1px solid color-mix(in oklch, var(--border), transparent 18%);
+    }
+    .mini-stat:first-child { padding-top: 0; border-top: 0; }
+    .mini-stat span {
+      display: block;
+      color: var(--quiet);
+      font: 650 10px/1.2 var(--font-mono);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+    .mini-stat strong {
+      display: block;
+      margin-top: 6px;
+      font-size: 14px;
+      word-break: break-word;
+    }
+
+    .bullet-list {
+      margin: 12px 0 0;
+      padding: 0;
+      list-style: none;
+      display: grid;
+      gap: 10px;
+      color: var(--muted);
+    }
+    .bullet-list li {
+      display: grid;
+      grid-template-columns: 10px minmax(0, 1fr);
+      gap: 10px;
+    }
+    .bullet-list li::before {
+      content: "";
+      width: 10px;
+      height: 10px;
+      border-radius: 999px;
+      margin-top: 5px;
+      background: linear-gradient(135deg, var(--accent), var(--signal));
+    }
+
+    .content {
+      display: grid;
+      gap: 18px;
+      min-width: 0;
+    }
+    .card {
+      padding: 18px;
+    }
+    .hero {
+      display: grid;
+      grid-template-columns: minmax(0, 1.18fr) minmax(300px, 0.82fr);
+      gap: 18px;
+      padding: 24px;
+      background:
+        radial-gradient(circle at 15% 12%, color-mix(in oklch, var(--warning), white 64%), transparent 28%),
+        linear-gradient(135deg, color-mix(in oklch, var(--surface), white 5%), color-mix(in oklch, var(--surface-2), var(--accent) 8%));
+    }
+    .hero h1 {
+      margin-top: 14px;
+      font: 700 clamp(36px, 4vw, 56px) / 0.94 var(--font-display);
+      letter-spacing: -0.04em;
+      max-width: 12ch;
+    }
+    .hero p {
+      margin-top: 14px;
+      max-width: 66ch;
+      color: color-mix(in oklch, var(--ink), var(--muted) 30%);
+      font-size: 15px;
+    }
+    .hero-actions {
+      margin-top: 20px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .hero-strip {
+      margin-top: 18px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .hero-strip .tag {
+      min-height: 28px;
+      padding: 0 12px;
+      border-radius: 999px;
+      border: 1px solid color-mix(in oklch, var(--border), transparent 8%);
+      background: color-mix(in oklch, var(--surface), white 14%);
+      display: inline-flex;
+      align-items: center;
+      color: var(--muted);
+      font: 650 11px/1 var(--font-mono);
+    }
+    .hero-board {
+      display: grid;
+      gap: 12px;
+    }
+    .hero-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+    .metric {
+      border-radius: 20px;
+      border: 1px solid color-mix(in oklch, var(--border), transparent 8%);
+      background: color-mix(in oklch, var(--surface), white 18%);
+      padding: 14px 14px 16px;
+      min-height: 110px;
+    }
+    .metric span {
+      display: block;
+      color: var(--quiet);
+      font: 650 10px/1.2 var(--font-mono);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+    .metric strong {
+      display: block;
+      margin-top: 12px;
+      font: 700 26px/0.95 var(--font-display);
+      letter-spacing: -0.03em;
+    }
+    .metric p {
+      margin-top: 8px;
+      color: var(--muted);
+      font-size: 12px;
+      max-width: none;
+    }
+
+    .runway {
+      display: grid;
+      grid-template-columns: 110px minmax(0, 1fr);
+      gap: 18px;
+      align-items: center;
+      padding: 14px;
+      border-radius: 20px;
+      border: 1px solid color-mix(in oklch, var(--border), transparent 8%);
+      background:
+        linear-gradient(180deg, color-mix(in oklch, var(--surface), white 14%), color-mix(in oklch, var(--surface-2), var(--accent) 6%));
+    }
+    .ring {
+      width: 96px;
+      aspect-ratio: 1;
+      border-radius: 999px;
+      display: grid;
+      place-items: center;
+      background:
+        radial-gradient(circle at center, var(--surface) 55%, transparent 56%),
+        conic-gradient(var(--ring-color, var(--accent)) calc(var(--pct, 50) * 1%), color-mix(in oklch, var(--border), transparent 16%) 0);
+    }
+    .ring strong {
+      display: block;
+      font: 700 22px/1 var(--font-display);
+    }
+    .ring span {
+      display: block;
+      margin-top: 2px;
+      color: var(--quiet);
+      font: 650 10px/1 var(--font-mono);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      text-align: center;
+    }
+    .runway-copy h2 {
+      font: 700 24px/1.05 var(--font-display);
+      letter-spacing: -0.03em;
+    }
+    .runway-copy p {
+      margin-top: 8px;
+      color: var(--muted);
+    }
+
+    .section-head {
+      display: flex;
+      align-items: end;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+    .section-head h2 {
+      font: 700 28px/1 var(--font-display);
+      letter-spacing: -0.03em;
+    }
+    .section-head p {
+      color: var(--muted);
+      max-width: 72ch;
+    }
+
+    .two-col {
+      display: grid;
+      grid-template-columns: minmax(0, 1.08fr) minmax(320px, 0.92fr);
+      gap: 18px;
+    }
+
+    .plan-stack,
+    .check-stack,
+    .audit-list,
+    .impact-list {
+      display: grid;
+      gap: 12px;
+    }
+    .change-card,
+    .check-row,
+    .route-card,
+    .audit-row,
+    .effect-row {
+      position: relative;
+      border-radius: 18px;
+      border: 1px solid color-mix(in oklch, var(--border), transparent 12%);
+      background: color-mix(in oklch, var(--surface-2), white 32%);
+      padding: 14px;
+    }
+    .change-card::before,
+    .check-row::before,
+    .route-card::before,
+    .audit-row::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 14px;
+      bottom: 14px;
+      width: 3px;
+      border-radius: 999px;
+      background: var(--tone, var(--accent));
+    }
+    .change-card strong,
+    .route-card strong {
+      display: block;
+      margin-bottom: 6px;
+      font-size: 15px;
+    }
+    .change-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-top: 12px;
+    }
+    .code-pill {
+      border-radius: 14px;
+      border: 1px solid color-mix(in oklch, var(--border), transparent 10%);
+      background: color-mix(in oklch, var(--surface), white 14%);
+      padding: 12px;
+    }
+    .code-pill span {
+      display: block;
+      color: var(--quiet);
+      font: 650 10px/1.2 var(--font-mono);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      margin-bottom: 8px;
+    }
+    .code-pill code {
+      display: block;
+      font: 12px/1.55 var(--font-mono);
+      color: var(--ink);
+      word-break: break-word;
+    }
+
+    .key-tiles {
+      margin-top: 16px;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .key-tile {
+      padding: 14px;
+      border-radius: 18px;
+      border: 1px solid color-mix(in oklch, var(--border), transparent 12%);
+      background: color-mix(in oklch, var(--surface-2), white 18%);
+    }
+    .key-tile span {
+      display: block;
+      color: var(--quiet);
+      font: 650 10px/1.2 var(--font-mono);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+    .key-tile strong {
+      display: block;
+      margin-top: 8px;
+      font: 700 18px/1.02 var(--font-display);
+      letter-spacing: -0.02em;
+    }
+    .key-tile p {
+      margin-top: 8px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .check-row {
+      display: grid;
+      grid-template-columns: 120px minmax(0, 1fr);
+      gap: 14px;
+      align-items: center;
+    }
+    .badge {
+      width: fit-content;
+      min-height: 28px;
+      padding: 0 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font: 700 11px/1 var(--font-mono);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+    .tone-pass {
+      --tone: var(--signal);
+      color: color-mix(in oklch, var(--signal), black 26%);
+      border-color: color-mix(in oklch, var(--signal), var(--border) 54%);
+      background: color-mix(in oklch, var(--signal-soft), white 24%);
+    }
+    .tone-warn {
+      --tone: var(--warning);
+      color: color-mix(in oklch, var(--warning), black 28%);
+      border-color: color-mix(in oklch, var(--warning), var(--border) 54%);
+      background: color-mix(in oklch, var(--warning-soft), white 26%);
+    }
+    .tone-danger {
+      --tone: var(--danger);
+      color: color-mix(in oklch, var(--danger), black 16%);
+      border-color: color-mix(in oklch, var(--danger), var(--border) 54%);
+      background: color-mix(in oklch, var(--danger-soft), white 18%);
+    }
+    .tone-info {
+      --tone: var(--accent);
+      color: color-mix(in oklch, var(--accent), black 22%);
+      border-color: color-mix(in oklch, var(--accent), var(--border) 54%);
+      background: color-mix(in oklch, var(--accent-soft), white 18%);
+    }
+    .check-copy strong {
+      display: block;
+      margin-bottom: 4px;
+    }
+    .check-copy p { color: var(--muted); }
+
+    .pipeline {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 12px;
+      align-items: stretch;
+    }
+    .pipeline-node {
+      min-height: 160px;
+      border-radius: 22px;
+      border: 1px solid color-mix(in oklch, var(--border), transparent 10%);
+      background: color-mix(in oklch, var(--surface-2), white 22%);
+      padding: 14px;
+      position: relative;
+    }
+    .pipeline-node:not(:last-child)::after {
+      content: "→";
+      position: absolute;
+      right: -16px;
+      top: calc(50% - 14px);
+      width: 28px;
+      height: 28px;
+      border-radius: 999px;
+      display: grid;
+      place-items: center;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--quiet);
+      font: 700 14px/1 var(--font-mono);
+      z-index: 1;
+    }
+    .pipeline-node span {
+      display: block;
+      color: var(--quiet);
+      font: 650 10px/1.2 var(--font-mono);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+    .pipeline-node strong {
+      display: block;
+      margin-top: 10px;
+      font: 700 18px/1.05 var(--font-display);
+      letter-spacing: -0.02em;
+    }
+    .pipeline-node p {
+      margin-top: 10px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .pipeline-note-grid {
+      margin-top: 16px;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .route-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+    .route-card p,
+    .audit-row p,
+    .effect-row p { color: var(--muted); }
+    .route-meta {
+      margin-top: 12px;
+      display: grid;
+      gap: 10px;
+    }
+    .route-meta .code-pill { padding: 10px 12px; }
+
+    .audit-row {
+      display: grid;
+      grid-template-columns: 84px minmax(0, 1fr);
+      gap: 12px;
+      align-items: start;
+    }
+    .audit-row time {
+      display: inline-flex;
+      min-height: 28px;
+      align-items: center;
+      justify-content: center;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--quiet);
+      font: 650 11px/1 var(--font-mono);
+    }
+    .audit-row strong {
+      display: block;
+      margin-bottom: 4px;
+    }
+    .audit-tip {
+      margin-top: 16px;
+      padding: 14px;
+      border-radius: 18px;
+      background: linear-gradient(135deg, color-mix(in oklch, var(--warning-soft), white 18%), color-mix(in oklch, var(--surface), white 12%));
+      border: 1px solid color-mix(in oklch, var(--warning), var(--border) 56%);
+    }
+    .audit-tip strong {
+      display: block;
+      margin-bottom: 6px;
+    }
+
+    .diff-shell {
+      border-radius: 20px;
+      overflow: hidden;
+      border: 1px solid color-mix(in oklch, var(--border-strong), transparent 20%);
+      background: oklch(19% 0.02 248);
+      color: oklch(95% 0.005 248);
+    }
+    .diff-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 14px;
+      border-bottom: 1px solid color-mix(in oklch, white, transparent 86%);
+      background: oklch(23% 0.02 248);
+    }
+    .seg {
+      display: inline-flex;
+      border-radius: 999px;
+      padding: 4px;
+      border: 1px solid color-mix(in oklch, white, transparent 84%);
+      background: color-mix(in oklch, white, transparent 95%);
+    }
+    .seg button {
+      border: 0;
+      min-height: 28px;
+      padding: 0 12px;
+      border-radius: 999px;
+      color: oklch(80% 0.01 248);
+      background: transparent;
+      cursor: pointer;
+    }
+    .seg button.active {
+      color: white;
+      background: color-mix(in oklch, var(--accent), black 10%);
+    }
+    .diff-pre {
+      margin: 0;
+      padding: 16px;
+      overflow: auto;
+      font: 12px/1.6 var(--font-mono);
+      white-space: pre-wrap;
+      word-break: break-word;
+      min-height: 260px;
+    }
+    .plus { color: oklch(84% 0.14 160); }
+    .minus { color: oklch(79% 0.16 25); }
+    .effect-row strong {
+      display: block;
+      margin-bottom: 6px;
+      font-size: 14px;
+    }
+
+    .ops {
+      display: grid;
+      gap: 16px;
+    }
+    .ops-banner {
+      padding: 16px;
+      border-radius: 20px;
+      border: 1px solid color-mix(in oklch, var(--border), transparent 10%);
+      background:
+        linear-gradient(135deg, color-mix(in oklch, var(--surface-2), white 18%), color-mix(in oklch, var(--surface-2), var(--signal) 10%));
+    }
+    .ops-banner strong {
+      display: block;
+      font-size: 18px;
+      margin-bottom: 6px;
+    }
+    .ops-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+    .ops-note {
+      padding: 14px;
+      border-radius: 18px;
+      border: 1px solid color-mix(in oklch, var(--border), transparent 10%);
+      background: color-mix(in oklch, var(--surface-2), white 18%);
+    }
+    .ops-note strong {
+      display: block;
+      margin-bottom: 6px;
+      font-size: 14px;
+    }
+
+    .btn {
+      min-height: 42px;
+      padding: 0 15px;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      background: color-mix(in oklch, var(--surface), white 18%);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      cursor: pointer;
+      transition: transform 180ms var(--ease), box-shadow 180ms var(--ease), border-color 180ms var(--ease);
+    }
+    .btn:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 12px 24px color-mix(in oklch, var(--ink), transparent 88%);
+    }
+    .btn.primary {
+      color: white;
+      border-color: color-mix(in oklch, var(--accent), black 8%);
+      background: linear-gradient(135deg, color-mix(in oklch, var(--accent), black 6%), color-mix(in oklch, var(--signal), black 5%));
+    }
+    .btn.ghost {
+      border-color: color-mix(in oklch, var(--border-strong), transparent 4%);
+      background: color-mix(in oklch, var(--surface), white 18%);
+    }
+    .btn.danger {
+      color: color-mix(in oklch, var(--danger), black 18%);
+      border-color: color-mix(in oklch, var(--danger), var(--border) 46%);
+      background: color-mix(in oklch, var(--danger-soft), white 18%);
+    }
+
+    .hidden { display: none !important; }
+
+    .toast {
+      position: fixed;
+      right: 18px;
+      bottom: 18px;
+      z-index: 20;
+      min-width: 220px;
+      padding: 12px 14px;
+      border-radius: 16px;
+      color: white;
+      background: color-mix(in oklch, var(--ink), black 12%);
+      box-shadow: 0 24px 44px color-mix(in oklch, var(--ink), transparent 78%);
+      transform: translateY(14px);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 180ms var(--ease), transform 180ms var(--ease);
+    }
+    .toast.show {
+      transform: translateY(0);
+      opacity: 1;
+    }
+
+    @keyframes rise {
+      from {
+        opacity: 0;
+        transform: translateY(12px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+    @keyframes pulse {
+      0%, 100% { box-shadow: 0 0 0 8px color-mix(in oklch, currentColor, transparent 84%); }
+      50% { box-shadow: 0 0 0 14px color-mix(in oklch, currentColor, transparent 92%); }
+    }
+
+    @media (max-width: 1220px) {
+      .page { grid-template-columns: 1fr; }
+      .rail {
+        position: static;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+      .hero,
+      .two-col { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 900px) {
+      .shell-inner,
+      .page { padding-left: 14px; padding-right: 14px; }
+      .rail { grid-template-columns: 1fr; }
+      .hero-grid,
+      .key-tiles,
+      .route-grid,
+      .ops-grid,
+      .pipeline,
+      .pipeline-note-grid { grid-template-columns: 1fr; }
+      .pipeline-node:not(:last-child)::after {
+        content: "↓";
+        right: calc(50% - 14px);
+        top: auto;
+        bottom: -15px;
+      }
+    }
+
+    @media (max-width: 680px) {
+      .shell-inner {
+        padding-top: 12px;
+        padding-bottom: 12px;
+        align-items: start;
+        flex-direction: column;
+      }
+      .shell-links { margin-left: 0; }
+      .hero { padding: 18px; }
+      .hero h1 { max-width: none; }
+      .check-row,
+      .audit-row,
+      .runway { grid-template-columns: 1fr; }
+      .change-grid { grid-template-columns: 1fr; }
+      .section-head { align-items: start; flex-direction: column; }
+    }
+  </style>
+</head>
+<body>
+  <header class="shell">
+    <div class="shell-inner">
+      <div class="brand">
+        <div class="mark">AW</div>
+        <div class="brand-copy">
+          <strong>Agent Watchboard</strong>
+          <span>Claude Hook Gateway / local control</span>
+        </div>
+      </div>
+      <div class="shell-links">
+        <a class="btn ghost" href="dashboard.html">返回首页看板</a>
+        <a class="btn ghost" href="session-detail.html#claude-stalled-5290">查看相关卡死会话</a>
+      </div>
+    </div>
+  </header>
+
+  <div class="page">
+    <aside class="rail">
+      <section class="rail-card status-card">
+        <span class="eyebrow">当前状态</span>
+        <div class="status-pill status-ready" id="status-pill">可接管</div>
+        <div class="status-title" id="status-title">等待你确认接管</div>
+        <p class="status-copy" id="status-copy">先生成 plan diff，再决定是否改写本机 Claude hook 配置。</p>
+      </section>
+
+      <nav class="rail-card rail-nav" aria-label="页面导航">
+        <a href="#overview"><span>总览</span><span>hero</span></a>
+        <a href="#plan"><span>计划与检查</span><span>plan</span></a>
+        <a href="#pipeline"><span>代理链路</span><span>flow</span></a>
+        <a href="#routes"><span>Hook 路由</span><span>map</span></a>
+        <a href="#diff"><span>Diff 预览</span><span>patch</span></a>
+        <a href="#actions"><span>操作台</span><span>ops</span></a>
+      </nav>
+
+      <section class="rail-card">
+        <div class="label">关键事实</div>
+        <div class="mini-stats">
+          <div class="mini-stat">
+            <span>目标文件</span>
+            <strong class="mono" id="mini-target">—</strong>
+          </div>
+          <div class="mini-stat">
+            <span>最近检查</span>
+            <strong class="mono" id="mini-check">—</strong>
+          </div>
+          <div class="mini-stat">
+            <span>备份目录</span>
+            <strong class="mono" id="mini-backup">—</strong>
+          </div>
+        </div>
+      </section>
+
+      <section class="rail-card">
+        <div class="label">设计约束</div>
+        <ul class="bullet-list">
+          <li><span>先备份再写入，接管链路必须显式可回滚。</span></li>
+          <li><span>先写 Watchboard event，再顺序转发现有 hook。</span></li>
+          <li><span>只托管 Claude hooks，不越权改写 Codex 会话控制面。</span></li>
+        </ul>
+      </section>
+    </aside>
+
+    <main class="content">
+      <section class="card hero" id="overview">
+        <div>
+          <span class="eyebrow">Claude 集成</span>
+          <h1>接管 hooks，而不是打断既有工作流</h1>
+          <p id="hero-copy">把 `SessionStart / PreToolUse / PostToolUse` 等链路纳入 Watchboard，同步保留原 hook 顺序、应用前 diff、以及本机回滚快照，让这一步看起来像一次可审计的配置切换，而不是黑盒替换。</p>
+          <div class="hero-actions">
+            <button class="btn primary" data-action="apply">应用接管</button>
+            <button class="btn ghost" data-action="copy-diff">复制 diff</button>
+            <button class="btn danger" data-action="rollback">回滚到接管前</button>
+            <a class="btn ghost" href="#diff">先看 diff</a>
+          </div>
+          <div class="hero-strip">
+            <span class="tag">backup first</span>
+            <span class="tag">forward existing hooks</span>
+            <span class="tag">local only</span>
+            <span class="tag">health check after apply</span>
+          </div>
+        </div>
+
+        <div class="hero-board">
+          <div class="hero-grid">
+            <div class="metric">
+              <span>已配置 Hooks</span>
+              <strong id="metric-configured">—</strong>
+              <p>当前 `settings.json` 中可被识别的本地 hook 入口数。</p>
+            </div>
+            <div class="metric">
+              <span>待接管 Hooks</span>
+              <strong id="metric-missing">—</strong>
+              <p>尚未挂到 Gateway 的链路，应用后应归零。</p>
+            </div>
+            <div class="metric">
+              <span>计划改动</span>
+              <strong id="metric-changes">—</strong>
+              <p>按 hook matcher 分组后的改写条目数。</p>
+            </div>
+            <div class="metric">
+              <span>回滚快照</span>
+              <strong id="metric-backup">armed</strong>
+              <p>每次 apply 前保留最近一份配置快照与恢复入口。</p>
+            </div>
+          </div>
+
+          <div class="runway">
+            <div class="ring" id="readiness-ring" style="--pct: 75; --ring-color: var(--warning);">
+              <div>
+                <strong id="readiness-value">75%</strong>
+                <span>readiness</span>
+              </div>
+            </div>
+            <div class="runway-copy">
+              <h2 id="runway-title">接管前检查已完成 3 / 4</h2>
+              <p id="runway-copy">本页先展示 plan，再执行应用；如果你只想核对风险，可以停在 diff 视图不落盘。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="two-col" id="plan">
+        <article class="card">
+          <div class="section-head">
+            <div>
+              <span class="eyebrow">Install Plan</span>
+              <h2>接管计划不是向导，而是可读的 patch</h2>
+            </div>
+            <p>这里把“现有链路”和“目标链路”并排展示，让安装动作始终可解释。页面不承诺一键隐藏复杂度，而是把复杂度压成少量可审计的变化卡片。</p>
+          </div>
+          <div class="plan-stack" id="plan-stack"></div>
+          <div class="key-tiles" id="key-tiles"></div>
+        </article>
+
+        <article class="card">
+          <div class="section-head">
+            <div>
+              <span class="eyebrow">Readiness</span>
+              <h2>检查项让“能不能接管”一眼可见</h2>
+            </div>
+            <p>文档里要求先读取现有配置、生成 diff、准备回滚和健康检查，所以 prototype 里直接把这些前提暴露成独立状态块。</p>
+          </div>
+          <div class="check-stack" id="check-stack"></div>
+        </article>
+      </section>
+
+      <section class="card" id="pipeline">
+        <div class="section-head">
+          <div>
+            <span class="eyebrow">Gateway Pipeline</span>
+            <h2>先写观测事件，再顺序转发原有 hooks</h2>
+          </div>
+          <p>这一段对应设计文档里的 `hook-gateway` 职责：接收 Claude hook 事件，先写 dashboard event，再按原顺序调用现有 hooks，并记录耗时、失败、超时和重试。</p>
+        </div>
+        <div class="pipeline">
+          <div class="pipeline-node">
+            <span>入口</span>
+            <strong>Claude Hook Event</strong>
+            <p>接收 `SessionStart`、`PreToolUse`、`PostToolUse` 与停止/失败信号，不改动 Claude 本身的事件节奏。</p>
+          </div>
+          <div class="pipeline-node">
+            <span>代理</span>
+            <strong>Gateway Normalize</strong>
+            <p>统一补上 workspace、cwd、thread 关联信息，并把事件归一成 Watchboard 可消费的 session timeline。</p>
+          </div>
+          <div class="pipeline-node">
+            <span>写入</span>
+            <strong>Watchboard Event Store</strong>
+            <p>在转发前写入 dashboard event，确保“发生了什么”先可观察，再进入外部脚本链。</p>
+          </div>
+          <div class="pipeline-node">
+            <span>转发</span>
+            <strong>Existing Hook Chain</strong>
+            <p>把用户现有 shell hook 按原顺序串接回来，不吞掉 guard / log / notify 之类的既有动作。</p>
+          </div>
+          <div class="pipeline-node">
+            <span>审计</span>
+            <strong>Latency + Rollback</strong>
+            <p>保留耗时、失败、重试摘要与最近一次回滚快照，这样应用后的问题也能快速定位。</p>
+          </div>
+        </div>
+        <div class="pipeline-note-grid">
+          <div class="key-tile">
+            <span>原则 01</span>
+            <strong>先观察，后转发</strong>
+            <p>让看板成为主要观测面，而不是让 hook 链继续散落在终端与 shell 脚本里。</p>
+          </div>
+          <div class="key-tile">
+            <span>原则 02</span>
+            <strong>顺序保真</strong>
+            <p>原 hook 的前后关系被保留，避免引入“接管后行为变了但很难解释”的心理负担。</p>
+          </div>
+          <div class="key-tile">
+            <span>原则 03</span>
+            <strong>故障可恢复</strong>
+            <p>如果 health check 失败，用户的第一反应应该是点回滚，而不是去手改 `settings.json`。</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="two-col">
+        <article class="card" id="routes">
+          <div class="section-head">
+            <div>
+              <span class="eyebrow">Hook Map</span>
+              <h2>每一种 hook，都说清楚接管前后发生了什么</h2>
+            </div>
+            <p>Prototype 不把所有动作都收在一个大 diff 里，而是额外拆成 route card，让操作者能直接定位到最敏感的 matcher。</p>
+          </div>
+          <div class="route-grid" id="route-grid"></div>
+        </article>
+
+        <article class="card">
+          <div class="section-head">
+            <div>
+              <span class="eyebrow">Rollback & Audit</span>
+              <h2>接管动作必须留下恢复轨迹</h2>
+            </div>
+            <p>页面右侧不只给一个“回滚”按钮，还补了最近动作轨迹、快照目录和 apply 后检查建议，减少紧急情况下的认知切换。</p>
+          </div>
+          <div class="audit-list" id="audit-list"></div>
+          <div class="audit-tip">
+            <strong>回滚策略</strong>
+            <p id="rollback-tip">如果接管后 Claude hook 没有继续转发，直接回滚到最近快照，再重新查看 diff 中的 matcher 覆盖范围。</p>
+          </div>
+        </article>
+      </section>
+
+      <section class="two-col">
+        <article class="card" id="diff">
+          <div class="section-head">
+            <div>
+              <span class="eyebrow">Patch Preview</span>
+              <h2>同一份变更，可以看 raw diff，也可以看影响摘要</h2>
+            </div>
+            <p>为了贴近设计文档里的 `plan / apply / rollback` 节奏，这里把“改了什么”和“意味着什么”放在一个切换器里，适合 demo 也适合真实落地。</p>
+          </div>
+          <div class="diff-shell">
+            <div class="diff-toolbar">
+              <div class="label mono">~/.claude/settings.json</div>
+              <div class="seg" role="tablist" aria-label="Diff 视图模式">
+                <button class="active" data-mode="raw">原始 diff</button>
+                <button data-mode="impact">影响摘要</button>
+              </div>
+            </div>
+            <pre class="diff-pre" id="diff-pre">加载中</pre>
+            <div class="impact-list hidden" id="impact-list"></div>
+          </div>
+        </article>
+
+        <article class="card" id="actions">
+          <div class="section-head">
+            <div>
+              <span class="eyebrow">Operations</span>
+              <h2>这里不是安装结束页，而是操作台</h2>
+            </div>
+            <p>Prototype 把 apply / copy / rollback 三个关键动作都留在页面底部，再补上下一步建议，方便真实使用时边看 diff 边执行动作。</p>
+          </div>
+          <div class="ops">
+            <div class="ops-banner">
+              <strong id="ops-title">当前建议：先核对未接管 hooks，再应用接管</strong>
+              <p class="muted" id="ops-copy">如果只是做演示，可直接点“应用接管”；如果是真机接入，先确认 matcher 覆盖范围与本地 hook 路径没有误判。</p>
+            </div>
+            <div class="hero-actions">
+              <button class="btn primary" data-action="apply">应用接管</button>
+              <button class="btn ghost" data-action="copy-diff">复制 diff</button>
+              <button class="btn danger" data-action="rollback">回滚到接管前</button>
+            </div>
+            <div class="ops-grid">
+              <div class="ops-note">
+                <strong>Apply 之后</strong>
+                <p id="apply-note">立刻再跑一次 health check，并验证 `PreToolUse` 与 `PostToolUse` 仍能按原顺序触发本地脚本链。</p>
+              </div>
+              <div class="ops-note">
+                <strong>Rollback 之后</strong>
+                <p id="rollback-note">页面状态会恢复到接管前，并保留最近一次计划摘要，便于二次比对和再次应用。</p>
+              </div>
+            </div>
+          </div>
+        </article>
+      </section>
+    </main>
+  </div>
+
+  <div class="toast" id="toast" aria-live="polite">已复制 diff</div>
+
+  <script>
+    const FALLBACK_GATEWAY = {
+      status: "ready_to_apply",
+      statusLabel: "可接管",
+      target: "~/.claude/settings.json",
+      configuredHooks: 6,
+      missingHooks: 2,
+      lastCheck: "2026-06-10T10:17:34+08:00",
+      checks: [
+        { name: "settings.json 可读", state: "pass", detail: "检测到用户级 Claude 配置文件" },
+        { name: "preToolUse 链路", state: "warn", detail: "存在 2 个未接入 Gateway 的本地 hook" },
+        { name: "postToolUse 链路", state: "pass", detail: "3 个 hook 可代理并保留原顺序" },
+        { name: "回滚快照", state: "pass", detail: "可写入 .od/watchboard/backups/claude-hooks" }
+      ],
+      diffLines: [
+        "- \"PreToolUse\": [\"~/.claude/hooks/guard.sh\"]",
+        "+ \"PreToolUse\": [\"od hook-gateway pre-tool-use --chain guard.sh\"]",
+        "- \"PostToolUse\": [\"~/.claude/hooks/log.sh\", \"~/.claude/hooks/notify.sh\"]",
+        "+ \"PostToolUse\": [\"od hook-gateway post-tool-use --chain log.sh,notify.sh\"]"
+      ]
+    };
+
+    const BACKUP_ROOT = ".od/watchboard/backups/claude-hooks";
+    const STATUS_META = {
+      ready_to_apply: {
+        pill: "可接管",
+        title: "等待你确认接管",
+        copy: "先生成 plan diff，再决定是否改写本机 Claude hook 配置。",
+        hero: "把 `SessionStart / PreToolUse / PostToolUse` 等链路纳入 Watchboard，同步保留原 hook 顺序、应用前 diff、以及本机回滚快照，让这一步看起来像一次可审计的配置切换，而不是黑盒替换。",
+        pillClass: "status-ready",
+        ringColor: "var(--warning)"
+      },
+      applied: {
+        pill: "已接管",
+        title: "Gateway 正在转发现有 hooks",
+        copy: "Claude hooks 已进入 Watchboard 代理链路，现有脚本按原顺序被保留并继续执行。",
+        hero: "现在的页面重心不再是“能不能接管”，而是“接管后有没有守住顺序和可回滚性”。因此 prototype 会把健康检查、路由摘要和回滚轨迹全部提到第一层。",
+        pillClass: "status-applied",
+        ringColor: "var(--signal)"
+      },
+      rolled_back: {
+        pill: "已回滚",
+        title: "已恢复接管前配置",
+        copy: "最近一次 apply 已被撤回，当前保留计划摘要与快照目录，方便重新核对后再次应用。",
+        hero: "回滚不是失败态，而是这个流程里刻意保留的安全出口。页面要把“恢复成功”说清楚，而不是只把状态打回初始值。",
+        pillClass: "status-rolled-back",
+        ringColor: "var(--danger)"
+      }
+    };
+
+    const ROUTE_BLUEPRINT = [
+      {
+        name: "SessionStart",
+        tone: "tone-info",
+        purpose: "接管会话开场元数据，提前建立 workspace / cwd / thread 映射。",
+        current: "Claude 启动后各自写 shell hook，Watchboard 无法稳定还原上下文。",
+        target: "Gateway 先写 dashboard event，再把原链路回接到既有启动脚本。"
+      },
+      {
+        name: "PreToolUse",
+        tone: "tone-warn",
+        purpose: "记录工具调用前的意图、权限与 cwd 切换，是最容易遗漏的观察点。",
+        current: "存在未被统一代理的本地 hook，链路可见性不完整。",
+        target: "统一改写为 `od hook-gateway pre-tool-use --chain ...`，继续顺序调用原脚本。"
+      },
+      {
+        name: "PostToolUse",
+        tone: "tone-pass",
+        purpose: "把耗时、失败与重试信息带回 timeline，支撑看板详情页。",
+        current: "已具备顺序代理条件，但还没纳入统一审计与回滚链。",
+        target: "统一改写为 `od hook-gateway post-tool-use --chain ...`，保留 log/notify 等既有动作。"
+      },
+      {
+        name: "Stop / Failure",
+        tone: "tone-danger",
+        purpose: "异常链路需要同时通知页面与快照系统，避免 apply 后故障无处恢复。",
+        current: "失败信息更多依赖终端或脚本输出，不利于回滚定位。",
+        target: "把失败摘要与最近快照一起挂到操作台，优先提供恢复动作。"
+      }
+    ];
+
+    const BASE_AUDIT = [
+      { time: "10:17", tone: "tone-info", title: "生成接管计划", detail: "读取 `~/.claude/settings.json` 并构造 merge diff 预览。" },
+      { time: "10:18", tone: "tone-warn", title: "发现未接管链路", detail: "识别到 2 个 `PreToolUse` 相关本地 hook 还未挂入 Gateway。" },
+      { time: "10:19", tone: "tone-pass", title: "确认回滚目录可写", detail: "备份目录已准备好，可在 apply 前生成最近一次快照。" }
+    ];
+
+    let gateway = FALLBACK_GATEWAY;
+    let phase = gateway.status;
+    let diffMode = "raw";
+    let transientAudit = [];
+
+    async function loadData() {
+      try {
+        const res = await fetch("data.json", { cache: "no-store" });
+        const data = await res.json();
+        gateway = { ...FALLBACK_GATEWAY, ...(data.gateway || {}) };
+      } catch {
+        gateway = { ...FALLBACK_GATEWAY };
+      }
+      phase = gateway.status === "applied" ? "applied" : "ready_to_apply";
+      render();
+    }
+
+    function render() {
+      const model = buildModel();
+      renderStatus(model);
+      renderPlan(model);
+      renderChecks(model);
+      renderRoutes(model);
+      renderAudit(model);
+      renderDiff(model);
+      renderOps(model);
+    }
+
+    function buildModel() {
+      const meta = STATUS_META[phase] || STATUS_META.ready_to_apply;
+      const changes = pairDiffLines(gateway.diffLines);
+      const checks = buildChecksForPhase();
+      const passCount = checks.filter((item) => item.state === "pass").length;
+      const readiness = Math.round((passCount / Math.max(checks.length, 1)) * 100);
+      const warningCount = checks.filter((item) => item.state === "warn").length;
+      const missingHooks = phase === "applied" ? 0 : phase === "rolled_back" ? gateway.missingHooks : gateway.missingHooks;
+      const routes = buildRoutes(changes, warningCount);
+      const audit = buildAudit();
+      return {
+        meta,
+        changes,
+        checks,
+        readiness,
+        warningCount,
+        missingHooks,
+        routes,
+        audit,
+        configuredHooks: gateway.configuredHooks,
+        lastCheckLabel: formatDateTime(gateway.lastCheck),
+        backupPath: `${BACKUP_ROOT}/latest.json`,
+        changeCount: changes.length,
+        diffLines: gateway.diffLines
+      };
+    }
+
+    function buildChecksForPhase() {
+      const base = (gateway.checks || []).map((item) => ({ ...item }));
+      if (phase === "applied") {
+        return base.map((item) => {
+          if (item.state === "warn") {
+            return {
+              name: item.name,
+              state: "pass",
+              detail: "链路已经纳入 Gateway，并保留原 hook 执行顺序。"
+            };
+          }
+          if (item.name.includes("回滚")) {
+            return {
+              name: item.name,
+              state: "pass",
+              detail: "最新快照已生成，可立即回滚到接管前配置。"
+            };
+          }
+          return item;
+        });
+      }
+      if (phase === "rolled_back") {
+        return [
+          { name: "settings.json 可读", state: "pass", detail: "配置文件仍可读取，当前已恢复到接管前版本。" },
+          { name: "接管链路", state: "warn", detail: "Gateway 已退出代理，未接管 hooks 恢复为原始 shell 配置。" },
+          { name: "回滚快照", state: "pass", detail: "最近一次 apply 的备份仍可再次用于重新接管。" },
+          { name: "恢复结果", state: "pass", detail: "页面与配置状态同步回到接管前，适合重新核对 diff。" }
+        ];
+      }
+      return base;
+    }
+
+    function pairDiffLines(lines) {
+      const pairs = [];
+      for (let index = 0; index < lines.length; index += 2) {
+        const before = lines[index] || "";
+        const after = lines[index + 1] || "";
+        const hookName = extractHookName(before || after || "");
+        pairs.push({
+          name: hookName,
+          before: stripDiffPrefix(before),
+          after: stripDiffPrefix(after),
+          summary: hookName === "PreToolUse"
+            ? "把工具调用前的 guard / permission 入口统一接到 Gateway。"
+            : hookName === "PostToolUse"
+              ? "把 log / notify 等调用后链路统一纳入审计与时间线。"
+              : "将原有 matcher 改写为 Gateway 入口。"
+        });
+      }
+      return pairs;
+    }
+
+    function buildRoutes(changes, warningCount) {
+      return ROUTE_BLUEPRINT.map((route) => {
+        const matched = changes.find((item) => item.name === route.name);
+        const tone = phase === "applied" && route.name !== "Stop / Failure"
+          ? "tone-pass"
+          : route.name === "PreToolUse" && warningCount > 0 && phase !== "applied"
+            ? "tone-warn"
+            : route.tone;
+        return {
+          ...route,
+          tone,
+          current: matched ? matched.before : route.current,
+          target: matched ? matched.after : route.target
+        };
+      });
+    }
+
+    function buildAudit() {
+      const phaseAudit = phase === "applied"
+        ? [{ time: nowClock(), tone: "tone-pass", title: "应用接管成功", detail: "Gateway 已写入配置，后续应立即复跑健康检查。" }]
+        : phase === "rolled_back"
+          ? [{ time: nowClock(), tone: "tone-danger", title: "已回滚到接管前", detail: "恢复了最近一次快照，未接管 hooks 重新回到原始链路。" }]
+          : [];
+      return [...phaseAudit, ...transientAudit, ...BASE_AUDIT];
+    }
+
+    function renderStatus(model) {
+      document.getElementById("status-pill").className = `status-pill ${model.meta.pillClass}`;
+      document.getElementById("status-pill").textContent = model.meta.pill;
+      document.getElementById("status-title").textContent = model.meta.title;
+      document.getElementById("status-copy").textContent = model.meta.copy;
+      document.getElementById("hero-copy").textContent = model.meta.hero;
+
+      document.getElementById("metric-configured").textContent = String(model.configuredHooks);
+      document.getElementById("metric-missing").textContent = String(model.missingHooks);
+      document.getElementById("metric-changes").textContent = String(model.changeCount);
+      document.getElementById("metric-backup").textContent = phase === "applied" ? "ready" : "armed";
+      document.getElementById("mini-target").textContent = gateway.target;
+      document.getElementById("mini-check").textContent = model.lastCheckLabel;
+      document.getElementById("mini-backup").textContent = model.backupPath;
+
+      document.getElementById("readiness-ring").style.setProperty("--pct", String(model.readiness));
+      document.getElementById("readiness-ring").style.setProperty("--ring-color", model.meta.ringColor);
+      document.getElementById("readiness-value").textContent = `${model.readiness}%`;
+      document.getElementById("runway-title").textContent = phase === "applied"
+        ? "接管完成，进入健康验证阶段"
+        : phase === "rolled_back"
+          ? "配置已恢复，适合重新核对接管范围"
+          : `接管前检查已完成 ${model.checks.filter((item) => item.state === "pass").length} / ${model.checks.length}`;
+      document.getElementById("runway-copy").textContent = phase === "applied"
+        ? "现在应该重点确认 Gateway 有没有继续转发原 hook 链，并把相关时间线写回 Watchboard。"
+        : phase === "rolled_back"
+          ? "回滚后不需要重新发现配置文件，但建议先对照 diff 再次核对 matcher 覆盖范围。"
+          : "本页先展示 plan，再执行应用；如果你只想核对风险，可以停在 diff 视图不落盘。";
+    }
+
+    function renderPlan(model) {
+      document.getElementById("plan-stack").innerHTML = model.changes.map((item) => `
+        <div class="change-card ${toneClassForChange(item.name)}" style="--tone: ${toneColorForChange(item.name)};">
+          <span class="eyebrow">${escapeHtml(item.name)}</span>
+          <strong>${escapeHtml(item.summary)}</strong>
+          <p class="muted">对同一个 matcher 同时展示现状与目标，让“是否要接管”有明确比较对象。</p>
+          <div class="change-grid">
+            <div class="code-pill">
+              <span>Current</span>
+              <code>${escapeHtml(item.before)}</code>
+            </div>
+            <div class="code-pill">
+              <span>Target</span>
+              <code>${escapeHtml(item.after)}</code>
+            </div>
+          </div>
+        </div>
+      `).join("");
+
+      document.getElementById("key-tiles").innerHTML = `
+        <div class="key-tile">
+          <span>目标配置</span>
+          <strong class="mono">${escapeHtml(gateway.target)}</strong>
+          <p>半自动修改 <span class="mono">settings.json</span>，不要求用户手动拼装 JSON 片段。</p>
+        </div>
+        <div class="key-tile">
+          <span>回滚根目录</span>
+          <strong class="mono">${escapeHtml(model.backupPath)}</strong>
+          <p>应用接管前生成快照，回滚时优先恢复最近一次成功 apply 的版本。</p>
+        </div>
+        <div class="key-tile">
+          <span>覆盖策略</span>
+          <strong>${phase === "applied" ? "代理已生效" : "只接管 Claude hooks"}</strong>
+          <p>不承诺从页面直接发送输入或批准全部权限，只覆盖 Hook Gateway 管理面。</p>
+        </div>
+      `;
+    }
+
+    function renderChecks(model) {
+      document.getElementById("check-stack").innerHTML = model.checks.map((item) => `
+        <div class="check-row ${toneClass(item.state)}" style="--tone: ${toneColor(item.state)};">
+          <div class="badge ${toneClass(item.state)}">${escapeHtml(item.state)}</div>
+          <div class="check-copy">
+            <strong>${escapeHtml(item.name)}</strong>
+            <p>${escapeHtml(item.detail)}</p>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function renderRoutes(model) {
+      document.getElementById("route-grid").innerHTML = model.routes.map((route) => `
+        <div class="route-card ${route.tone}" style="--tone: ${toneColorFromClass(route.tone)};">
+          <span class="eyebrow">${escapeHtml(route.name)}</span>
+          <strong>${escapeHtml(route.purpose)}</strong>
+          <p>这类 hook 在接管中承担的职责决定了它要出现在页面的哪一层。高风险链路必须附带可解释文本，而不仅是脚本名。</p>
+          <div class="route-meta">
+            <div class="code-pill">
+              <span>接管前</span>
+              <code>${escapeHtml(route.current)}</code>
+            </div>
+            <div class="code-pill">
+              <span>接管后</span>
+              <code>${escapeHtml(route.target)}</code>
+            </div>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function renderAudit(model) {
+      document.getElementById("audit-list").innerHTML = model.audit.map((item) => `
+        <div class="audit-row ${item.tone}" style="--tone: ${toneColorFromClass(item.tone)};">
+          <time>${escapeHtml(item.time)}</time>
+          <div>
+            <strong>${escapeHtml(item.title)}</strong>
+            <p>${escapeHtml(item.detail)}</p>
+          </div>
+        </div>
+      `).join("");
+      document.getElementById("rollback-tip").textContent = phase === "applied"
+        ? "如果 apply 后 `PreToolUse` / `PostToolUse` 没有继续触发本地脚本，直接点回滚，再对照 diff 与 route card 看 matcher 是否覆盖过度。"
+        : "如果接管后 Claude hook 没有继续转发，直接回滚到最近快照，再重新查看 diff 中的 matcher 覆盖范围。";
+    }
+
+    function renderDiff(model) {
+      const diffPre = document.getElementById("diff-pre");
+      const impactList = document.getElementById("impact-list");
+      const rawMode = diffMode === "raw";
+      diffPre.classList.toggle("hidden", !rawMode);
+      impactList.classList.toggle("hidden", rawMode);
+      document.querySelectorAll("[data-mode]").forEach((button) => {
+        button.classList.toggle("active", button.dataset.mode === diffMode);
+      });
+      if (rawMode) {
+        diffPre.innerHTML = model.diffLines.map((line) => {
+          const cls = line.startsWith("+") ? "plus" : line.startsWith("-") ? "minus" : "";
+          return `<span class="${cls}">${escapeHtml(line)}</span>`;
+        }).join("\n");
+      } else {
+        impactList.innerHTML = model.changes.map((item) => `
+          <div class="effect-row">
+            <strong>${escapeHtml(item.name)}</strong>
+            <p>从 <span class="mono">${escapeHtml(shorten(item.before))}</span> 切换到 <span class="mono">${escapeHtml(shorten(item.after))}</span>，Watcher 先记录事件，再回接原有链路。</p>
+          </div>
+        `).join("");
+      }
+    }
+
+    function renderOps(model) {
+      document.getElementById("ops-title").textContent = phase === "applied"
+        ? "当前建议：做一次 apply 后健康检查，并保留回滚按钮在同屏"
+        : phase === "rolled_back"
+          ? "当前建议：先重新核对 route 覆盖范围，再决定是否再次 apply"
+          : "当前建议：先核对未接管 hooks，再应用接管";
+      document.getElementById("ops-copy").textContent = phase === "applied"
+        ? "现在最重要的不是再看 diff，而是确认 Gateway 是否继续转发原链路，并把结果带回看板。"
+        : phase === "rolled_back"
+          ? "页面已经退回安全状态，下一步更适合回到 diff / route 视图做二次确认。"
+          : "如果只是做演示，可直接点“应用接管”；如果是真机接入，先确认 matcher 覆盖范围与本地 hook 路径没有误判。";
+      document.getElementById("apply-note").textContent = phase === "applied"
+        ? "建议马上验证 `SessionStart`、`PreToolUse`、`PostToolUse` 的观测事件是否进入 Watchboard。"
+        : "立刻再跑一次 health check，并验证 `PreToolUse` 与 `PostToolUse` 仍能按原顺序触发本地脚本链。";
+      document.getElementById("rollback-note").textContent = phase === "rolled_back"
+        ? "当前已经恢复到接管前配置，可以带着最新审计轨迹重新评估是否再次 apply。"
+        : "页面状态会恢复到接管前，并保留最近一次计划摘要，便于二次比对和再次应用。";
+    }
+
+    function applyGateway() {
+      phase = "applied";
+      transientAudit = [{ time: nowClock(), tone: "tone-pass", title: "本页演示：接管已应用", detail: "状态芯片、检查项与 route 摘要都同步切换到已接管视图。" }];
+      render();
+      showToast("接管已应用，回滚快照已保留");
+    }
+
+    function rollbackGateway() {
+      phase = "rolled_back";
+      transientAudit = [{ time: nowClock(), tone: "tone-danger", title: "本页演示：已回滚到接管前", detail: "页面恢复到安全出口状态，并保留最近一次计划与快照提示。" }];
+      render();
+      showToast("已回滚到接管前配置");
+    }
+
+    function copyDiff() {
+      const text = (gateway.diffLines || []).join("\n");
+      navigator.clipboard?.writeText(text)
+        .then(() => showToast("已复制 diff"))
+        .catch(() => showToast(text));
+    }
+
+    function toneClass(state) {
+      if (state === "pass") return "tone-pass";
+      if (state === "warn") return "tone-warn";
+      if (state === "error") return "tone-danger";
+      return "tone-info";
+    }
+
+    function toneColor(state) {
+      if (state === "pass") return "var(--signal)";
+      if (state === "warn") return "var(--warning)";
+      if (state === "error") return "var(--danger)";
+      return "var(--accent)";
+    }
+
+    function toneClassForChange(name) {
+      return name === "PreToolUse" ? "tone-warn" : "tone-info";
+    }
+
+    function toneColorForChange(name) {
+      return name === "PreToolUse" && phase !== "applied" ? "var(--warning)" : "var(--accent)";
+    }
+
+    function toneColorFromClass(value) {
+      if (value === "tone-pass") return "var(--signal)";
+      if (value === "tone-warn") return "var(--warning)";
+      if (value === "tone-danger") return "var(--danger)";
+      return "var(--accent)";
+    }
+
+    function extractHookName(line) {
+      const match = line.match(/"([^"]+)"/);
+      return match ? match[1] : "Hook";
+    }
+
+    function stripDiffPrefix(line) {
+      return String(line || "").replace(/^[+-]\s*/, "");
+    }
+
+    function shorten(value) {
+      const text = String(value || "");
+      return text.length > 72 ? text.slice(0, 69) + "..." : text;
+    }
+
+    function formatDateTime(value) {
+      if (!value) return "—";
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) return value;
+      return date.toLocaleString("zh-CN", {
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit"
+      });
+    }
+
+    function nowClock() {
+      return new Date().toLocaleTimeString("zh-CN", {
+        hour: "2-digit",
+        minute: "2-digit"
+      });
+    }
+
+    function escapeHtml(value) {
+      return String(value).replace(/[&<>"']/g, (char) => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        "\"": "&quot;",
+        "'": "&#39;"
+      }[char]));
+    }
+
+    function showToast(text) {
+      const toast = document.getElementById("toast");
+      toast.textContent = text;
+      toast.classList.add("show");
+      clearTimeout(showToast.timer);
+      showToast.timer = setTimeout(() => toast.classList.remove("show"), 1800);
+    }
+
+    document.addEventListener("click", (event) => {
+      const target = event.target.closest("[data-action]");
+      if (!target) return;
+      const action = target.dataset.action;
+      if (action === "apply") applyGateway();
+      if (action === "rollback") rollbackGateway();
+      if (action === "copy-diff") copyDiff();
+    });
+
+    document.querySelectorAll("[data-mode]").forEach((button) => {
+      button.addEventListener("click", () => {
+        diffMode = button.dataset.mode || "raw";
+        render();
+      });
+    });
+
+    loadData();
+  </script>
+</body>
+</html>
